@@ -13,6 +13,164 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <script>
+/* EP:BEGIN — выбор допов за плату. Исходник: _dev/extras-picker.js, в страницы клиента
+   и кабинета вставляется скриптом _dev/inject_extras_picker.py — правьте здесь, не в страницах.
+   До 4 позиций — список прямо в форме; от 5 — выбранное и строка «Выбрать допы», которая
+   открывает отдельный экран с типами; от 10 — ещё и поиск.
+   get() -> { list, qty(e), cap(e), known, set(id, n), money(n), sum(e, n), total, sub, side, onOpen, onClose } */
+var EP = (function(){
+  var INLINE = 4, SEARCH = 10, TYPES = { furniture:'Мебель', equipment:'Оборудование' };
+  var PER = { hour:'за час', night:'за ночь', flat:'за бронь' };
+  var DOWN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg>', NEXT = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>';
+  var st = null;   // открытый экран: { get, root, tab, q, open:{}, back }
+  function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+  function plural(n){ var a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? 'позиция' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'позиции' : 'позиций'); }
+  function norm(s){ return String(s || '').toLowerCase().replace(/ё/g, 'е'); }
+  function words(q){ return norm(q).split(/\s+/).filter(Boolean); }
+  // Каждое слово запроса — в любом месте названия.
+  function match(name, q){ var n = norm(name); return words(q).every(function(w){ return n.indexOf(w) >= 0; }); }
+  function mark(name, q){
+    var n = norm(name), ws = words(q || ''), hit = [], out = '', on = false;
+    if(!ws.length || n.length !== name.length) return esc(name);
+    ws.forEach(function(w){ for(var i = n.indexOf(w); i >= 0; i = n.indexOf(w, i + w.length)) for(var j = 0; j < w.length; j++) hit[i + j] = true; });
+    for(var i = 0, from = 0; i <= name.length; i++) if(i === name.length || !!hit[i] !== on){
+      out += on ? '<mark>' + esc(name.slice(from, i)) + '</mark>' : esc(name.slice(from, i)); from = i; on = !on;
+    }
+    return out;
+  }
+  function row(o, e, q){
+    var cap = o.cap(e), k = Math.min(o.qty(e), Math.max(cap, 0)), id = esc(e.id), name = mark(e.name, q), price = esc(o.money(e.price)) + ' ' + (PER[e.unit] || PER.flat);
+    if(cap <= 0) return '<label class="ep-r dis"><span class="ep-t">' + name + '<small>Занят в это время</small></span><input class="ep-c" type="checkbox" disabled></label>';
+    if((e.stock != null ? e.stock : (e.maxQty || 1)) <= 1) return '<label class="ep-r"><span class="ep-t">' + name + '<small>' + price + '</small></span><input class="ep-c" type="checkbox" data-ep="' + id + '"' + (k ? ' checked' : '') + '></label>';
+    return '<div class="ep-r"><span class="ep-t">' + name + '<small>' + price + ' · ' + (e.stock != null && o.known ? 'свободно ' : 'до ') + cap + ' шт.</small></span><span class="ep-q">' +
+      '<button type="button" data-ep="' + id + '" data-d="-1" aria-label="Меньше: ' + esc(e.name) + '"' + (k <= 0 ? ' disabled' : '') + '>−</button><b>' + k + '</b>' +
+      '<button type="button" data-ep="' + id + '" data-d="1" aria-label="Больше: ' + esc(e.name) + '"' + (k >= cap ? ' disabled' : '') + '>+</button></span></div>';
+  }
+  function picked(o){ return o.list.filter(function(e){ return Math.min(o.qty(e), o.cap(e)) > 0; }); }
+  // Блок в форме.
+  function html(o){
+    if(!o.list.length) return '';
+    if(o.list.length <= INLINE) return '<div class="ep-list">' + o.list.map(function(e){ return row(o, e); }).join('') + '</div>';
+    var got = picked(o);
+    return '<div class="ep-list">' + got.map(function(e){
+      var k = Math.min(o.qty(e), o.cap(e));
+      return '<div class="ep-r"><span class="ep-t">' + esc(e.name) + (k > 1 ? ' × ' + k : '') + '<small>' + esc(o.money(o.sum(e, k))) + '</small></span><button class="ep-x" type="button" data-epdel="' + esc(e.id) + '" aria-label="Убрать: ' + esc(e.name) + '">✕</button></div>';
+    }).join('') + '<button class="ep-r ep-more" type="button" data-epopen><span class="ep-t">' + (got.length ? 'Изменить выбор' : 'Выбрать допы') + '<small>' + plural(o.list.length) + '</small></span>' + NEXT + '</button></div>';
+  }
+  // Запоминаем, где стоял фокус: после перерисовки возвращаем его туда же.
+  function keep(box, draw){
+    var a = document.activeElement, d = a && box.contains(a) && a.dataset, sel = !d ? '' : d.ep ? '[data-ep="' + CSS.escape(d.ep) + '"]' + (d.d ? '[data-d="' + d.d + '"]' : '') : 'epopen' in d || d.epdel ? '[data-epopen]' : d.epfold != null ? '[data-epfold="' + CSS.escape(d.epfold) + '"]' : '';
+    draw();
+    var el = sel && box.querySelector(sel); if(el) el.focus({ preventScroll:true });
+  }
+  function act(get, t){
+    var o = get(), id = t.dataset.ep || t.dataset.epdel, e = o.list.find(function(x){ return String(x.id) === id; }); if(!e) return;
+    var cap = o.cap(e), k = Math.min(o.qty(e), cap);
+    o.set(e.id, t.dataset.epdel ? 0 : t.dataset.d ? Math.max(0, Math.min(cap, k + +t.dataset.d)) : t.checked ? 1 : 0);
+  }
+  // Один раз на контейнер: сам блок внутри можно перерисовывать.
+  function wire(box, get){
+    if(box.__ep) return; box.__ep = true;
+    box.addEventListener('click', function(ev){
+      var t = ev.target.closest('[data-epopen],[data-epdel],[data-ep]'); if(!t) return;
+      if('epopen' in t.dataset) open(get, box); else { act(get, t); refresh(); }
+    });
+  }
+  function groups(list){
+    var out = [], by = {};
+    list.forEach(function(e){ var k = e.category || ''; if(!by[k]) out.push(by[k] = { k:k, t:TYPES[k] || k || 'Другое', l:[] }); by[k].l.push(e); });
+    var ord = function(g){ return g.k === 'furniture' ? 0 : g.k === 'equipment' ? 1 : g.k ? 2 : 3; };
+    return out.map(function(g, i){ return [g, i]; }).sort(function(a, b){ return ord(a[0]) - ord(b[0]) || a[1] - b[1]; }).map(function(x){ return x[0]; });
+  }
+  function rowsOf(o, g){
+    var free = g.l.filter(function(e){ return o.cap(e) > 0; }), busy = g.l.filter(function(e){ return o.cap(e) <= 0; }), open = !!st.open[g.k];
+    var r = function(e){ return row(o, e); };
+    return free.map(r).join('') + (busy.length < 2 ? busy.map(r).join('') :
+      '<button class="ep-r ep-fold" type="button" data-epfold="' + esc(g.k) + '" aria-expanded="' + open + '"><span class="ep-t">Заняты в это время · ' + busy.length + '</span>' + DOWN + '</button>' + (open ? busy.map(r).join('') : ''));
+  }
+  function refresh(){
+    if(!st) return;
+    var o = st.get(), R = st.root, gs = groups(o.list), q = st.q.trim(), tabs = R.querySelector('.ep-tabs'), h = '';
+    if(!gs.some(function(g){ return g.k === st.tab; })) st.tab = null;
+    tabs.hidden = gs.length < 2 || !!q;
+    keep(tabs, function(){
+      var left = tabs.scrollLeft, tab = function(k, t, n){ return '<button type="button" data-eptab="' + esc(k === null ? '*' : k) + '"' + (st.tab === k ? ' class="on"' : '') + ' aria-pressed="' + (st.tab === k) + '">' + esc(t) + '<i>' + n + '</i></button>'; };
+      tabs.innerHTML = tab(null, 'Все', o.list.length) + gs.map(function(g){ return tab(g.k, g.t, g.l.length); }).join('');
+      tabs.scrollLeft = left;
+    });
+    if(q){
+      var hit = o.list.filter(function(e){ return match(e.name, q); });
+      hit = hit.filter(function(e){ return o.cap(e) > 0; }).concat(hit.filter(function(e){ return o.cap(e) <= 0; }));
+      h = hit.length ? '<div class="ep-g" role="status">Нашлось ' + hit.length + '</div><div class="ep-list">' + hit.map(function(e){ return row(o, e, q); }).join('') + '</div>'
+        : '<div class="ep-none" role="status">Ничего не нашлось<button type="button" data-epclear>Показать все</button></div>';
+    } else h = gs.filter(function(g){ return st.tab === null || g.k === st.tab; }).map(function(g){
+      return (st.tab === null && gs.length > 1 ? '<div class="ep-g">' + esc(g.t) + '</div>' : '') + '<div class="ep-list">' + rowsOf(o, g) + '</div>'; }).join('');
+    var sc = R.querySelector('.ep-scroll'); keep(sc, function(){ sc.innerHTML = h; });
+    R.querySelector('.ep-sub').textContent = o.sub || '';
+    R.querySelector('.ep-foot button').textContent = 'Готово' + (picked(o).length ? ' · ' + o.money(o.total) : '');
+    var x = R.querySelector('.ep-s .ep-x'); if(x) x.hidden = !st.q;
+  }
+  function setQ(v){ st.q = v; var i = st.root.querySelector('.ep-s input'); if(i && i.value !== v) i.value = v; refresh(); st.root.querySelector('.ep-scroll').scrollTop = 0; }
+  // Клавиатура телефона закрывает низ экрана: держим окно в видимой части, чтобы «Готово» не пряталось.
+  function fit(){
+    var v = window.visualViewport; if(!st || !v) return;
+    var small = innerWidth <= 640 && v.scale <= 1.01;
+    st.root.style.top = small ? v.offsetTop + 'px' : ''; st.root.style.height = small ? v.height + 'px' : ''; st.root.style.bottom = small ? 'auto' : '';
+  }
+  function key(e){
+    if(!st) return;
+    if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); if(st.q) setQ(''); else close(); }
+    else if(e.key === 'Tab'){
+      var f = [].filter.call(st.root.querySelectorAll('button,input'), function(x){ return !x.disabled && x.offsetParent; }), a = document.activeElement, i = f.indexOf(a);
+      if(i < 0 || (e.shiftKey ? i === 0 : i === f.length - 1)){ e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+    }
+  }
+  function open(get, box){
+    if(st) close();
+    var o = get(), R = document.createElement('div');
+    R.id = 'ep'; if(o.side) R.className = 'side';
+    R.innerHTML = '<div class="ep-box" role="dialog" aria-modal="true" aria-label="Допы" tabindex="-1"><div class="ep-head"><div class="ep-h"><h3>Допы</h3><button class="ep-x" type="button" data-epclose aria-label="Закрыть">✕</button></div><div class="ep-sub"></div>' +
+      (o.list.length >= SEARCH ? '<div class="ep-s"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2 17 17"/></svg><input type="search" enterkeyhint="search" autocomplete="off" aria-label="Поиск допа" placeholder="Найти допы"><button class="ep-x" type="button" data-epclear aria-label="Очистить поиск" hidden>✕</button></div>' : '') +
+      '<div class="ep-tabs" role="group" aria-label="Типы допов"></div></div><div class="ep-scroll"></div><div class="ep-foot"><button type="button" data-epclose></button></div></div>';
+    st = { get:get, root:R, tab:null, q:'', open:{}, box:box };
+    document.body.appendChild(R);
+    R.addEventListener('click', function(ev){
+      ev.stopPropagation();
+      if(ev.target === R) return close();
+      var t = ev.target.closest('[data-epclose],[data-epclear],[data-eptab],[data-epfold],[data-ep]'); if(!t) return;
+      var d = t.dataset;
+      if('epclose' in d) close();
+      else if('epclear' in d){ setQ(''); R.querySelector('.ep-s input').focus(); }
+      else if('eptab' in d){ st.tab = d.eptab === '*' ? null : d.eptab; refresh(); R.querySelector('.ep-scroll').scrollTop = 0; var on = R.querySelector('.ep-tabs .on'); on.focus({ preventScroll:true }); on.scrollIntoView({ block:'nearest', inline:'center' }); }
+      else if('epfold' in d){ st.open[d.epfold] = !st.open[d.epfold]; refresh(); }
+      else { act(get, t); refresh(); }
+    });
+    var inp = R.querySelector('.ep-s input');
+    if(inp){
+      inp.addEventListener('input', function(){ setQ(inp.value); });
+      inp.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); inp.blur(); } });
+    }
+    document.addEventListener('keydown', key, true);
+    if(window.visualViewport){ visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
+    if(o.onOpen) o.onOpen();
+    refresh(); fit();
+    // На телефоне клавиатура сразу закрыла бы список — курсор в поиск ставим только с мышью.
+    (inp && window.matchMedia && matchMedia('(hover:hover) and (min-width:641px)').matches ? inp : R.firstChild).focus({ preventScroll:true });
+  }
+  function close(){
+    if(!st) return;
+    var s = st, o = s.get(); st = null;
+    s.root.remove();
+    document.removeEventListener('keydown', key, true);
+    if(window.visualViewport){ visualViewport.removeEventListener('resize', fit); visualViewport.removeEventListener('scroll', fit); }
+    if(o.onClose) o.onClose();
+    var b = s.box.querySelector('[data-epopen]'); if(b) b.focus({ preventScroll:true });
+  }
+  return { SEARCH:SEARCH, html:html, wire:wire, keep:keep, refresh:refresh, close:close, match:match };
+})();
+/* EP:END */
+</script>
+<script>
 /* TH:BEGIN — тема интерфейса: ночная/дневная (_dev/theme.js) */
 (function(){
   var KEY = 'poont.theme';
@@ -2119,13 +2277,6 @@ img.img-broken{visibility:hidden;background:var(--surface-2);}
 .nt-ex label.dis{opacity:.5;cursor:default;}
 .nt-ex input{margin-top:2px;width:16px;height:16px;accent-color:var(--accent);}
 .nt-ex .why{display:block;font-size:var(--fs-xs);color:var(--text-3);}
-.nt-exr{display:flex;align-items:center;gap:10px;font-size:var(--fs-sm);}
-.nt-exr .t{flex:1;min-width:0;}
-.nt-exr .t small{display:block;font-size:var(--fs-xs);color:var(--text-3);}
-.nt-qty{display:inline-flex;align-items:center;gap:8px;}
-.nt-qty button{width:30px;height:30px;border-radius:50%;border:1px solid var(--line-strong);background:var(--surface);cursor:pointer;line-height:1;font:inherit;color:var(--text);}
-.nt-qty button:disabled{opacity:.35;cursor:default;}
-.nt-qty b{min-width:14px;text-align:center;font-variant-numeric:tabular-nums;}
 .nt-sum{display:flex;flex-direction:column;gap:5px;font-size:var(--fs-sm);}
 .nt-sum .r{display:flex;justify-content:space-between;gap:10px;color:var(--text-2);}
 .nt-sum .r b{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;}
@@ -2799,12 +2950,10 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .nt-times b{display:block;margin-top:6px;font:500 14px/1.35 var(--f-mono);}
 .nt-sub{margin:40px 0 12px;font:500 20px/1.25 var(--f);letter-spacing:-.01em;text-transform:none;color:var(--text);}
 .nt-ex{gap:0;border-top:1px solid var(--line);}
-.nt-ex label,.nt-exr{align-items:center;gap:12px;min-height:56px;border-bottom:1px solid var(--line);font-size:14px;}
+.nt-ex .ep-list{border-top:0;}
+.nt-ex label{align-items:center;gap:12px;min-height:56px;border-bottom:1px solid var(--line);font-size:14px;}
 .nt-ex input{width:20px;height:20px;margin:0;flex:none;}
-.nt-ex .why,.nt-exr .t small{font-size:12px;color:var(--text-2);}
-.nt-qty{gap:0;}
-.nt-qty button{width:44px;height:44px;border:0;border-radius:var(--r-ctl);background:none;font-size:20px;}
-.nt-qty b{min-width:20px;font:500 15px/1 var(--f-mono);}
+.nt-ex .why{font-size:12px;color:var(--text-2);}
 .nt-sum{gap:0;font-size:14px;border-top:1px solid var(--line);}
 .nt-sum .r{padding:14px 0;border-bottom:1px solid var(--line);}
 .nt-sum .r b,.nt-sum .tot b{font:500 14px/1.4 var(--f-mono);}
@@ -2826,11 +2975,6 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .panel-summary-total .ps-value{font:500 22px/1.2 var(--f-mono);color:var(--text);}
 .panel-summary-hint{margin:0 0 8px;line-height:1.5;}
 .ps-ex-t{margin:26px 0 10px;font:500 15px/1.3 var(--f);color:var(--text);}
-.nt-exr .t small{margin-top:2px;}
-.nt-exr input{width:22px;height:22px;margin:0 11px;appearance:none;-webkit-appearance:none;border:1px solid var(--line-strong);border-radius:6px;background:none;cursor:pointer;}
-.nt-exr input:checked{border-color:var(--accent);background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5l2.8 2.8L12 5.5'/%3E%3C/svg%3E") center/16px no-repeat;}
-:root[data-theme="dark"] .nt-exr input:checked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23131210' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5l2.8 2.8L12 5.5'/%3E%3C/svg%3E");}
-.nt-exr input:disabled{cursor:default;}
 #psPack{margin-top:10px;}
 .offer-note{margin-top:12px;font-size:12px;}
 .auth-title{text-align:left;}
@@ -2914,6 +3058,61 @@ input[type="checkbox"]{accent-color:var(--accent);}
 @media (max-width:359px){.booking-card-actions{gap:6px;}.booking-card-actions>button{max-width:none;padding:0 2px;font-size:12px;}.sb-guests button{width:38px;}}
 .lightbox-count{color:#d8d3c8;}
 /* PAPER:END */
+/* EP:BEGIN — выбор допов (_dev/extras-picker.css) */
+.ep-list{border-top:1px solid var(--line);}
+.ep-list .ep-r{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin:0;padding:8px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;font:400 14px/1.35 var(--f);color:var(--text);text-align:left;}
+.ep-list label.ep-r,.ep-list button.ep-r{cursor:pointer;}
+.ep-list .ep-r.dis{cursor:default;} .ep-list .ep-r.dis > *{opacity:.5;}
+.ep-t{flex:1;min-width:0;overflow-wrap:anywhere;}
+.ep-t small{display:block;margin-top:2px;font-size:12px;color:var(--text-2);}
+.ep-t mark{padding:0 1px;border-radius:3px;background:color-mix(in oklch,var(--accent) 18%,transparent);color:inherit;}
+.ep-list input.ep-c{flex:none;width:22px;height:22px;min-height:0;margin:0 11px;padding:0;appearance:none;-webkit-appearance:none;border:1px solid var(--line-strong);border-radius:6px;background:none;cursor:pointer;}
+.ep-list input.ep-c:checked{border-color:var(--accent);background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5l2.8 2.8L12 5.5'/%3E%3C/svg%3E") center/16px no-repeat;}
+:root[data-theme="dark"] .ep-list input.ep-c:checked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23131210' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5l2.8 2.8L12 5.5'/%3E%3C/svg%3E");}
+.ep-list input.ep-c:disabled{cursor:default;}
+.ep-q{flex:none;display:inline-flex;align-items:center;}
+.ep-q button,.ep-x{flex:none;width:44px;height:44px;min-height:0;padding:0;border:0;border-radius:10px;background:none;font:400 20px/1 var(--f);color:var(--text);cursor:pointer;touch-action:manipulation;}
+.ep-x{font-size:14px;color:var(--text-2);}
+.ep-q button:disabled{opacity:.35;cursor:default;}
+.ep-q b{min-width:20px;text-align:center;font:500 15px/1 var(--f-mono);}
+.ep-list .ep-more{font-weight:500;} .ep-more small{font-weight:400;}
+.ep-r > svg{flex:none;width:16px;height:16px;margin:0 14px;fill:none;stroke:var(--text-2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;}
+.ep-list .ep-fold{color:var(--text-2);} .ep-fold[aria-expanded="true"] svg{transform:rotate(180deg);}
+@media (hover:hover){.ep-more:hover .ep-t,.ep-fold:hover .ep-t{color:var(--text);} .ep-q button:not(:disabled):hover,.ep-x:hover{background:var(--hover);color:var(--text);}}
+/* отдельный экран */
+#ep{position:fixed;inset:0;z-index:400;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5);animation:ep-fade .18s ease;}
+#ep .ep-box{display:flex;flex-direction:column;width:560px;max-width:100%;height:min(780px,90%);overflow:hidden;border-radius:16px;background:var(--raised);color:var(--text);font-family:var(--f);outline:0;animation:ep-up .22s cubic-bezier(.32,.72,0,1);}
+#ep.side{justify-content:flex-end;background:none;animation:none;} #ep.side .ep-box{width:460px;height:100%;border-left:1px solid var(--line);border-radius:0;animation:none;}
+@keyframes ep-fade{from{opacity:0;}} @keyframes ep-up{from{transform:translateY(24px);}}
+.ep-head{flex:none;padding:24px 28px 0;}
+.ep-h{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.ep-h h3{margin:0;font:500 24px/1.2 var(--f);letter-spacing:-.01em;color:var(--text);} .ep-h .ep-x{margin:-8px -14px -8px 0;font-size:16px;}
+.ep-sub{margin-top:6px;font-size:13px;line-height:1.4;color:var(--text-2);}
+.ep-s{position:relative;margin-top:18px;}
+.ep-s svg{position:absolute;left:14px;top:14px;width:20px;height:20px;fill:none;stroke:var(--text-2);stroke-width:1.5;stroke-linecap:round;pointer-events:none;}
+#ep .ep-s input{display:block;width:100%;height:48px;margin:0;padding:0 48px 0 44px;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:10px;background:none;font:400 16px/1.2 var(--f);color:var(--text);outline:0;appearance:none;-webkit-appearance:none;}
+#ep .ep-s input:focus{border-color:var(--accent);} #ep .ep-s input::placeholder{color:var(--text-3);opacity:1;} #ep .ep-s input::-webkit-search-cancel-button{display:none;}
+.ep-s .ep-x{position:absolute;right:2px;top:2px;} .ep-s .ep-x[hidden]{display:none;}
+.ep-tabs{display:flex;gap:24px;margin:10px -28px 0;padding:0 28px;overflow-x:auto;scrollbar-width:none;} .ep-tabs::-webkit-scrollbar{display:none;} .ep-tabs[hidden]{display:none;}
+.ep-tabs button{flex:none;min-height:46px;padding:0;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;font:500 14px/1.2 var(--f);color:var(--text-2);white-space:nowrap;cursor:pointer;}
+.ep-tabs button.on{border-bottom-color:var(--accent);color:var(--text);}
+.ep-tabs i{margin-left:6px;font:400 11px/1 var(--f-mono);color:var(--text-3);}
+.ep-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-top:14px;padding:0 28px 24px;border-top:1px solid var(--line);}
+.ep-tabs:not([hidden]){margin-bottom:-14px;}
+.ep-scroll .ep-list{border-top:0;}
+.ep-g{margin:22px 0 4px;font:500 13px/1.3 var(--f);color:var(--text-2);}
+.ep-none{padding:28px 0;font-size:14px;line-height:1.5;color:var(--text-2);}
+.ep-none button{display:block;min-height:44px;margin-top:6px;padding:0;border:0;background:none;font:500 14px/1.2 var(--f);color:var(--text);text-decoration:underline;text-underline-offset:4px;cursor:pointer;}
+.ep-foot{flex:none;padding:14px 28px calc(20px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);}
+.ep-foot button{display:block;width:100%;height:52px;border:0;border-radius:10px;background:var(--accent);font:500 15px/1.2 var(--f);color:var(--on-accent);cursor:pointer;}
+#ep button:focus-visible,.ep-list :focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+@media (max-width:640px){
+  #ep,#ep.side{align-items:flex-end;} #ep .ep-box,#ep.side .ep-box{width:100%;height:100%;border:0;border-radius:0;}
+  .ep-head{padding:calc(16px + env(safe-area-inset-top,0px)) 20px 0;} .ep-tabs{margin-top:8px;margin-left:-20px;margin-right:-20px;padding:0 20px;gap:22px;}
+  .ep-scroll{padding:0 20px 20px;} .ep-foot{padding:12px 20px calc(14px + env(safe-area-inset-bottom,0px));}
+}
+@media (prefers-reduced-motion:reduce){#ep,#ep .ep-box{animation:none;}}
+/* EP:END */
 </style>
 </head>
 <body>
@@ -4250,20 +4449,12 @@ var PF = (function(){
     const all = e.stock != null ? e.stock : (e.maxQty || 1), free = EX_FREE.map && EX_FREE.map[e.id];
     return free == null ? all : Math.min(all, free);
   }
-  function exPer(u){ return u === 'hour' ? 'за час' : u === 'night' ? 'за ночь' : 'за бронь'; }
-  // Строка допа: галочка, когда штука одна, иначе − N +; занятый — серым.
-  function exRowHtml(e, k){
-    const cap = exCap(e), price = '+' + esc(ntMoney(e.price)) + ' ' + exPer(e.unit), many = (e.stock != null ? e.stock : (e.maxQty || 1)) > 1;
-    if(cap <= 0) return '<label class="nt-exr dis"><span class="t">' + esc(e.name) + '<small>Занят в это время</small></span><input type="checkbox" disabled></label>';
-    if(!many) return '<label class="nt-exr"><span class="t">' + esc(e.name) + '<small>' + price + '</small></span><input type="checkbox" data-ex="' + esc(e.id) + '"' + (k ? ' checked' : '') + '></label>';
-    return '<div class="nt-exr"><span class="t">' + esc(e.name) + '<small>' + price + ' · ' + (e.stock != null && EX_FREE.map ? 'свободно ' : 'до ') + cap + ' шт.</small></span><span class="nt-qty"><button type="button" data-exm="' + esc(e.id) + '" aria-label="Меньше"' + (k <= 0 ? ' disabled' : '') + '>−</button><b>' + k + '</b><button type="button" data-exp="' + esc(e.id) + '" aria-label="Больше"' + (k >= cap ? ' disabled' : '') + '>+</button></span></div>';
-  }
-  // bag — где хранится выбор (id -> штук), after — что перерисовать.
-  function exWire(box, bag, after){
-    const set = (id, d) => { const e = EQUIPMENT.find(x => x.id === id); bag[id] = Math.max(0, Math.min(exCap(e), d)); haptic('light'); after(); };
-    box.querySelectorAll('[data-ex]').forEach(c => { c.onchange = () => set(c.dataset.ex, c.checked ? 1 : 0); });
-    box.querySelectorAll('[data-exm]').forEach(b => { b.onclick = () => set(b.dataset.exm, (bag[b.dataset.exm] || 0) - 1); });
-    box.querySelectorAll('[data-exp]').forEach(b => { b.onclick = () => set(b.dataset.exp, (bag[b.dataset.exp] || 0) + 1); });
+  // Общее для модуля выбора EP (список в форме и отдельный экран). bag — где хранится
+  // выбор (id -> штук), after — что перерисовать.
+  function exOpts(list, bag, after, more){
+    return Object.assign({ list, known:!!EX_FREE.map, cap:exCap, money:ntMoney,
+      qty:e => bag[e.id] || 0, set:(id, n) => { bag[id] = n; haptic('light'); after(); },
+      onOpen:lockScroll, onClose:() => { if(overlay.dataset.open !== 'true' && !catalogMapShown) unlockScroll(); } }, more);
   }
   // Допы почасовой брони: «за бронь» и «за час», этого пространства или общие.
   function hourExtras(){
@@ -4279,15 +4470,18 @@ var PF = (function(){
   function extrasPrice(){
     return extrasCharge(pickedExtras().map(x => ({ price:x.e.price, unit:x.e.unit, qty:x.qty })), state.packageHours != null ? state.packageHours : state.durationHours);
   }
+  function hourExOpts(){
+    const hours = state.packageHours != null ? state.packageHours : state.durationHours, end = state.startMinutes + Math.round(state.durationHours * 60);
+    return exOpts(hourExtras(), state.extras, () => { renderPanelExtras(); renderSummary(); }, {
+      sum:(e, qty) => extrasCharge([{ price:e.price, unit:e.unit, qty }], hours), total:extrasPrice(),
+      sub:[currentHall().name, currentDate().toLocaleDateString('ru-RU', { weekday:'short', day:'numeric', month:'long' }), minutesToLabel(state.startMinutes) + '–' + minutesToLabel(end)].join(' · ') });
+  }
   function renderPanelExtras(){
     const box = document.getElementById('psExtras'), list = nightlyOpen() ? [] : hourExtras();
     box.hidden = !list.length;
-    const foc = box.contains(document.activeElement) ? document.activeElement : null;
-    const sel0 = foc && ['ex', 'exm', 'exp'].filter(k => foc.dataset[k]).map(k => '[data-' + k + '="' + CSS.escape(foc.dataset[k]) + '"]')[0];
-    const qty = {}; pickedExtras().forEach(x => { qty[x.e.id] = x.qty; });
-    box.innerHTML = list.length ? '<div class="ps-ex-t">Допы</div><div class="nt-ex">' + list.map(e => exRowHtml(e, qty[e.id] || 0)).join('') + '</div>' : '';
-    exWire(box, state.extras, () => { renderPanelExtras(); renderSummary(); });
-    const again = sel0 && box.querySelector(sel0); if(again) again.focus();
+    EP.wire(box, hourExOpts);
+    EP.keep(box, () => { box.innerHTML = list.length ? '<div class="ps-ex-t">Допы</div>' + EP.html(hourExOpts()) : ''; });
+    EP.refresh();
     renderPanelPrice();
   }
   function computePrice(){
@@ -5780,7 +5974,7 @@ var PF = (function(){
       h += '<div class="nt-sub">Допы</div><div class="nt-ex">';
       if(s.early){ const ok = ntEarlyOk(hall); h += '<label class="' + (ok ? '' : 'dis') + '"><input type="checkbox" id="ntEarly"' + (N.early && ok ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>Ранний заезд с ' + ntHm(s.early.from) + ' · +' + esc(ntMoney(s.early.price)) + '<span class="why">' + (!N.in ? 'Сначала выберите даты' : ok ? 'Накануне домик свободен' : 'Накануне в домике живут гости — раньше ' + ntHm(s.checkIn) + ' не получится') + '</span></span></label>'; }
       if(s.late){ const ok = ntLateOk(hall); h += '<label class="' + (ok ? '' : 'dis') + '"><input type="checkbox" id="ntLate"' + (N.late && ok ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>Поздний выезд до ' + ntHm(s.late.to) + ' · +' + esc(ntMoney(s.late.price)) + '<span class="why">' + (!N.out ? 'Сначала выберите даты' : ok ? 'В день выезда никто не заезжает' : 'В день выезда заезжают следующие гости') + '</span></span></label>'; }
-      ex.forEach(e => { h += exRowHtml(e, Math.max(0, Math.min(N.ex[e.id] || 0, exCap(e)))); });
+      h += EP.html(nightExOpts());
       h += '</div>';
     }
     // итог
@@ -5796,7 +5990,14 @@ var PF = (function(){
     box.querySelectorAll('.nt-d').forEach(b => { b.onclick = () => nightlyPick(hall, b.dataset.d); });
     const e1 = document.getElementById('ntEarly'); if(e1) e1.onchange = () => { N.early = e1.checked; renderSummary(); };
     const l1 = document.getElementById('ntLate'); if(l1) l1.onchange = () => { N.late = l1.checked; renderSummary(); };
-    exWire(box, N.ex, renderSummary);
+    EP.wire(box, nightExOpts);
+    EP.refresh();
+  }
+  function nightExOpts(){
+    const hall = nightlyOpen(), list = ntExtras(), n = N.in && N.out ? ntDiff(N.in, N.out) : 1;
+    const sum = (e, k) => e.price * (e.unit === 'night' ? n : 1) * k;
+    return exOpts(list, N.ex, renderSummary, { sum, total:list.reduce((t, e) => t + sum(e, Math.min(N.ex[e.id] || 0, exCap(e))), 0),
+      sub:hall.name + (N.in && N.out ? ' · ' + ntHuman(N.in) + ' — ' + ntHuman(N.out) : '') });
   }
   function nightlyPick(hall, d){
     if(d < ntToday()) return;
