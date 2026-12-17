@@ -1882,12 +1882,11 @@ img.img-broken{visibility:hidden;background:var(--surface-2);}
 .hall-included[hidden]{display:none;}
 /* auto-fit, а не жёсткие две колонки: на узком экране длинная подпись
    («Гримёрное зеркало») иначе переносится в три строки внутри своей ячейки. */
-.feat-grid{transition:-webkit-mask-image .2s,mask-image .2s;}
-/* Свёрнутый список: последняя видимая строка гаснет — намёк, что дальше есть ещё. */
-[data-collapsed="true"] .feat-grid{
-  -webkit-mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 52px),rgba(0,0,0,.2) 100%);
-          mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 52px),rgba(0,0,0,.2) 100%);
-}
+/* Свёрнутый список: последняя видимая строка приглушена — намёк, что дальше есть ещё.
+   Именно прозрачностью строк, а не маской: маска не умеет плавно исчезать и мигала при раскрытии. */
+.feat[data-tail]{transition:opacity .28s ease-out;}
+[data-collapsed="true"] .feat[data-tail]{opacity:.45;}
+@media (prefers-reduced-motion:reduce){.feat[data-tail]{transition:none;}}
 .feat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px 12px;margin-top:10px;}
 .feat{display:flex;align-items:baseline;gap:8px;font-size:var(--fs-sm);line-height:1.35;}
 /* без этого display:flex перебивает атрибут hidden и свёрнутые пункты
@@ -5381,6 +5380,7 @@ var PF = (function(){
     var cells = box.querySelectorAll('.feat'), more = box.querySelector('.feat-more'), open = false;
     function apply(){
       cells.forEach(function(el, k){ el.hidden = !open && k >= INCLUDED_COLLAPSED; });
+      markTail(cells);
       box.dataset.collapsed = (!open && cells.length > INCLUDED_COLLAPSED) ? 'true' : 'false';
       if(more) more.textContent = open ? 'Свернуть' : 'Показать все · ' + lines.length;
     }
@@ -5413,26 +5413,36 @@ var PF = (function(){
   function animateList(grid, change, opening){
     var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if(!grid || reduce || !grid.animate){ change(); return; }
+    var items = Array.prototype.slice.call(grid.querySelectorAll('.feat'));
     var h0 = grid.offsetHeight;                     // во время прошлой анимации — текущая высота
-    if(grid._anim){ grid._anim.onfinish = grid._anim.oncancel = null; grid._anim.cancel(); }
-    grid.querySelectorAll('.feat[data-leaving]').forEach(function(el){ delete el.dataset.leaving; });
-    var wasHidden = Array.prototype.filter.call(grid.querySelectorAll('.feat'), function(el){ return el.hidden; });
+    var was = items.map(function(el){ return el.hidden ? 0 : +getComputedStyle(el).opacity; });   // и текущая прозрачность
+    var wasOut = items.map(function(el){ return el.hidden || !!el._fade; });
+    function stop(){
+      if(grid._anim){ grid._anim.onfinish = null; grid._anim.cancel(); grid._anim = null; }
+      items.forEach(function(el){ if(el._fade){ el._fade.cancel(); el._fade = null; } });
+      grid.style.overflow = '';
+    }
+    stop();
     change();
     var h1 = grid.offsetHeight;
     if(Math.abs(h1 - h0) < 1) return;
-    if(opening){
-      wasHidden.forEach(function(el){ if(!el.hidden) el.animate([{ opacity:0 }, { opacity:1 }], { duration:260, easing:'ease-out' }); });
-    } else {
-      grid.querySelectorAll('.feat[hidden]').forEach(function(el){ el.hidden = false; el.dataset.leaving = '1'; });
-    }
+    var leaving = [], time = { duration:280, easing:'cubic-bezier(.2,.7,.2,1)', fill:'both' };
+    items.forEach(function(el, k){
+      if(opening ? !wasOut[k] : !el.hidden) return;
+      if(!opening){ el.hidden = false; leaving.push(el); }
+      el._fade = el.animate([{ opacity:was[k] }, { opacity:opening ? 1 : 0 }], time);
+    });
     grid.style.overflow = 'hidden';
-    var a = grid._anim = grid.animate([{ height:h0 + 'px' }, { height:h1 + 'px' }], { duration:280, easing:'cubic-bezier(.2,.7,.2,1)' });
-    a.onfinish = function(){
-      grid._anim = null;
-      grid.style.overflow = '';
-      grid.querySelectorAll('.feat[data-leaving]').forEach(function(el){ el.hidden = true; delete el.dataset.leaving; });
-    };
-    a.oncancel = a.onfinish;
+    grid._anim = grid.animate([{ height:h0 + 'px' }, { height:h1 + 'px' }], time);
+    // Сначала прячем ушедшие пункты, потом снимаем анимации — иначе они мелькнут на кадр.
+    grid._anim.onfinish = function(){ leaving.forEach(function(el){ el.hidden = true; }); stop(); };
+  }
+
+  // Последняя видимая строка свёрнутого списка (колонок две).
+  function markTail(cells){
+    cells.forEach(function(el, k){
+      if(cells.length > INCLUDED_COLLAPSED && k >= INCLUDED_COLLAPSED - 2 && k < INCLUDED_COLLAPSED) el.dataset.tail = '1';
+    });
   }
 
   // Один пункт «есть/нет»: зачёркнутый серый = в зале такого нет.
@@ -5486,6 +5496,7 @@ var PF = (function(){
     var more = box.querySelector('.feat-more');
     function apply(open){
       cells.forEach(function(el, i){ el.hidden = !open && i >= INCLUDED_COLLAPSED; });
+      markTail(cells);
       box.dataset.collapsed = (!open && cells.length > INCLUDED_COLLAPSED) ? 'true' : 'false';
       if(more) more.textContent = open ? 'Свернуть' : 'Показать все · ' + items.length;
     }
