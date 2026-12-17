@@ -1885,15 +1885,14 @@ img.img-broken{visibility:hidden;background:var(--surface-2);}
 .feat-grid{transition:-webkit-mask-image .2s,mask-image .2s;}
 /* Свёрнутый список: последняя видимая строка гаснет — намёк, что дальше есть ещё. */
 [data-collapsed="true"] .feat-grid{
-  -webkit-mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 1.9em),rgba(0,0,0,.28) 100%);
-          mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 1.9em),rgba(0,0,0,.28) 100%);
+  -webkit-mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 52px),rgba(0,0,0,.2) 100%);
+          mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 52px),rgba(0,0,0,.2) 100%);
 }
 .feat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px 12px;margin-top:10px;}
 .feat{display:flex;align-items:baseline;gap:8px;font-size:var(--fs-sm);line-height:1.35;}
 /* без этого display:flex перебивает атрибут hidden и свёрнутые пункты
    остаются видны — та же ловушка, что уже ловили на .time-search */
 .feat[hidden]{display:none;}
-.feat-mark{flex:0 0 auto;color:var(--text-2);font-size:var(--fs-xs);}
 /* Чего в зале нет — в аккордеоне тем гасим и зачёркиваем: «нет звукоизоляции»
    клиенту важно узнать до брони. В «Пространство и удобства» отсутствующее не выводится. */
 .feat[data-on="false"]{color:var(--text-3);}
@@ -1930,7 +1929,7 @@ img.img-broken{visibility:hidden;background:var(--surface-2);}
 .acc-body-inner{overflow:hidden;min-height:0;}
 .acc-body-content{padding:0 2px 16px 34px;}
 .acc-text{font-size:var(--fs-md);color:var(--text-2);line-height:1.5;white-space:pre-line;}
-.acc-text + .feat-grid{margin-top:12px;}
+.acc-text + .feat-grid,.acc-fact + .acc-text,.acc-fact + .feat-grid{margin-top:12px;}
 .acc-fact{font-size:var(--fs-sm);color:var(--text-2);line-height:1.4;}
 .studio-map-addr{font-size:var(--fs-sm);color:var(--text-2);margin-bottom:6px;}
 .studio-map{position:relative;z-index:0;isolation:isolate;width:100%;aspect-ratio:16/10;border-radius:var(--r-md);overflow:hidden;background:var(--surface-2);border:1px solid var(--line);}
@@ -2627,7 +2626,6 @@ a.btn-primary{display:block;box-sizing:border-box;text-align:center;text-decorat
   --ic-left:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E");
   --ic-right:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E");
   --ic-x:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
-  --ic-check:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12.500l5.500 5.500L20 6.500'/%3E%3C/svg%3E");
   --ic-clock:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
 }
 :root[data-theme="dark"]{
@@ -2805,6 +2803,8 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .hall-card-name .hall-card-rate{margin:0;font:400 13px/1.3 var(--f-mono);white-space:nowrap;}
 .hall-card-sub{margin-top:6px;}
 #dateSection{padding-top:48px;}
+.main-view[data-hall="true"] :is(#dateSection,#nightlySection,#studioMapWrap){padding-top:56px;}
+.main-view[data-hall="true"] .month-chip{font-size:16px;}
 /* ---------- пространство ---------- */
 #hallInfoSection{padding-top:0;}
 .hall-hero{margin:0 -20px;}
@@ -2816,65 +2816,73 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .hall-hero[data-photos="true"] .hall-tour{border:0;background:var(--raised);}
 .hall-count{position:absolute;right:16px;bottom:16px;padding:6px 10px;border-radius:6px;background:var(--raised);font:400 12px/1.3 var(--f-mono);pointer-events:none;}
 .hall-count[hidden]{display:none;}
-.hall-info-head{margin:28px 0 0;}
+.hall-info-head{margin:32px 0 0;}
 .hall-hero[data-photos="false"] + .hall-info-head{margin-top:12px;}
-.hall-info-title{font:500 30px/1.15 var(--f);letter-spacing:-.015em;}
-.hall-info-sub{margin-top:8px;font-size:14px;}
-.hall-purpose-subtitle{margin:24px 0 10px;font-size:13px;font-weight:400;}
+.hall-info-title{font:500 32px/1.15 var(--f);letter-spacing:-.02em;}
+.hall-info-sub{margin-top:10px;font-size:16px;line-height:1.45;}
+.hall-purpose-subtitle{margin:32px 0 12px;font-size:14px;font-weight:400;}
 .purpose-row{padding:3px;margin:0;border-color:var(--line-strong);border-radius:var(--r-ctl);background:none;}
 .pr-thumb{top:3px;bottom:3px;left:3px;width:calc((100% - 6px) / 4);border-radius:7px;background:var(--accent);box-shadow:none;transition-duration:.3s;}
-.purpose-btn{height:42px;border-radius:7px;font:500 13px/1 var(--f);color:var(--text);}
+.purpose-btn{height:46px;border-radius:7px;font:500 14px/1 var(--f);letter-spacing:-.01em;color:var(--text);}
 .purpose-btn[data-on="true"]{color:var(--on-accent);}
 .purpose-btn:disabled{color:var(--text-3);opacity:1;}
-.hall-facts{gap:12px;margin:24px 0 0;padding:18px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);}
+.hall-facts{gap:16px;margin:32px 0 0;padding:20px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);}
 .hall-facts:empty{display:none;}
 .fact-tile{padding:0;border:0;border-radius:0;background:none;}
-.fact-tile small,.nt-times small{font-size:12px;color:var(--text-2);}
-.fact-tile b{margin-top:6px;font:500 16px/1.3 var(--f-mono);}
-.hall-facts-extra{margin:16px 0 0;font-size:13px;}
-.hall-price,.purpose-includes,.hall-included,.hall-about,.hall-packages{margin-top:44px;}
+.fact-tile small,.nt-times small{font-size:14px;color:var(--text-2);}
+.fact-tile b{margin-top:6px;font:500 18px/1.3 var(--f-mono);letter-spacing:-.02em;}
+.hall-facts-extra{margin:20px 0 0;font-size:16px;line-height:1.5;}
+.hall-facts-extra:empty{display:none;}
+.hall-price,.purpose-includes,.hall-included,.hall-about,.hall-packages,.hall-accordion{margin-top:56px;}
+.main-view[data-hall="true"] .section-label,.hall-packages .pkg-title{margin-bottom:16px;font:500 22px/1.25 var(--f);letter-spacing:-.015em;}
 .price-card{padding:20px;gap:8px;border-color:var(--line-strong);background:none;}
-.price-big{font:500 24px/1.2 var(--f-mono);}
-.price-big small{font:400 14px/1.2 var(--f);}
-.price-card p{line-height:1.5;}
+.price-big{font:500 26px/1.2 var(--f-mono);letter-spacing:-.02em;}
+.price-big small{font:400 16px/1.2 var(--f);letter-spacing:0;}
+.price-card p{font-size:15px;line-height:1.5;}
 .price-why{gap:8px;padding-top:14px;margin-top:6px;}
-.info-btn{position:relative;width:28px;height:28px;border:1px solid var(--line-strong);background:none;color:var(--text);font:500 13px/1 var(--f-mono);}
-.info-btn::after{content:'';position:absolute;inset:-9px;}
+.info-btn{position:relative;width:32px;height:32px;border:1px solid var(--line-strong);background:none;color:var(--text);font:500 14px/1 var(--f-mono);}
+.info-btn::after{content:'';position:absolute;inset:-7px;}
 .info-btn[data-on="true"]{border-color:var(--accent);background:var(--accent);color:var(--on-accent);}
 .price-tiers{gap:8px;}
-.price-tiers span{padding:5px 9px;border:1px solid var(--line-strong);border-radius:6px;background:none;font-size:12px;}
+.price-tiers span{padding:5px 9px;border:1px solid var(--line-strong);border-radius:6px;background:none;font-size:14px;}
 .price-tiers b{font-weight:500;}
-.feat-grid{gap:14px 16px;margin-top:0;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));}
-.feat{gap:10px;align-items:flex-start;font-size:14px;line-height:1.4;}
-.feat-mark{font-size:0;width:16px;height:16px;margin-top:2px;background:var(--green);-webkit-mask:var(--ic-check) center/contain no-repeat;mask:var(--ic-check) center/contain no-repeat;}
-.feat[data-on="false"]{color:var(--text-2);}
-.feat[data-on="false"] .feat-mark{background:var(--text-3);-webkit-mask-image:var(--ic-x);mask-image:var(--ic-x);}
-.feat-qty{color:var(--text-2);}
-.feat-more,.hall-about-more{display:block;min-height:44px;padding:8px 0;font:500 14px/1.2 var(--f);text-decoration-color:var(--line-strong);text-underline-offset:4px;}
-.hall-about-text,.acc-text,.acc-fact{font-size:14px;line-height:1.6;}
-.hall-accordion{margin-top:32px;}
-.acc-head{min-height:56px;padding:0;gap:14px;font-weight:500;font-size:16px;}
-.acc-icon{width:20px;height:20px;}
-.acc-body-content{padding:0 0 20px 34px;}
-.hall-packages .pkg-title{font:500 20px/1.25 var(--f);letter-spacing:-.01em;text-transform:none;color:var(--text);margin-bottom:16px;}
+.feat-grid{gap:0 20px;margin-top:0;grid-template-columns:repeat(2,minmax(0,1fr));}
+.feat{align-items:center;min-height:52px;padding:10px 0;box-sizing:border-box;border-bottom:1px solid var(--line);font-size:16px;line-height:1.35;}
+.feat:last-child:nth-child(odd){grid-column:1 / -1;}
+.feat-label{min-width:0;overflow-wrap:break-word;}
+.feat-qty{color:var(--text-2);white-space:nowrap;}
+.feat-more,.hall-about-more{display:block;min-height:44px;margin-top:8px;padding:8px 0;font:500 16px/1.2 var(--f);text-decoration-color:var(--line-strong);text-underline-offset:4px;}
+.hall-about-text,.acc-text,.acc-fact{font-size:16px;line-height:1.6;}
+.hall-included:not([hidden]) + .hall-accordion{margin-top:40px;}
+.acc-head{min-height:68px;padding:0;gap:16px;font-weight:500;font-size:18px;line-height:1.3;}
+.acc-icon{width:24px;height:24px;color:var(--text);}
+.acc-caret::before{width:20px;height:20px;}
+.acc-body-content{padding:0 0 24px 40px;}
+.acc-body-content .feat-grid{grid-template-columns:minmax(0,1fr);}
+.acc-body-content .feat{min-height:0;padding:6px 0;border:0;}
+.acc-body-content .feat[data-on="false"]{color:var(--text-2);}
+.hall-packages .pkg-title{text-transform:none;color:var(--text);}
 .pkg-chip{min-height:60px;min-width:96px;padding:10px 14px;gap:4px;justify-content:center;align-items:flex-start;border-radius:var(--r-ctl);background:none;color:var(--text-2);}
-.pkg-chip b{font-weight:500;font-size:14px;color:var(--text);}
+.pkg-chip b{font-weight:500;font-size:16px;color:var(--text);}
 .pkg-chip[data-active="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);}
 .pkg-chip[data-active="true"] b{color:var(--on-accent);}
 /* ---------- сетка времени ---------- */
 .grid-section{padding-top:20px;}
-.grid-hint{margin:0 0 20px;line-height:1.5;}
+.grid-hint{margin:0 0 16px;font-size:14px;line-height:1.5;}
 .repeat-hint{padding:12px 4px 12px 16px;margin-bottom:20px;border-color:var(--line-strong);border-radius:var(--r-ctl);background:none;line-height:1.5;}
 .repeat-hint b{font-weight:500;color:var(--text);}
 .repeat-hint button{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;}
 .grid{column-gap:0;}
 .grid-head-wrap{z-index:8;margin:0;padding:8px 0 10px;}
 .grid-col-head{padding:0 3px;font-weight:500;line-height:1.25;}
+#gridHead .grid-col-head{font-size:15px;}
 .grid-col-head span{margin-top:3px;font-size:11px;}
+#gridHead .grid-col-head span{font-size:13px;}
 .grid-col-head[data-today="true"]{color:var(--text);}
 .grid-scroll{padding:8px 0 0;}                  /* место под верхнюю половину первой подписи часа */
 #grid,#rsGrid{border-bottom:1px solid var(--line);}
 .grid-hour{font-size:11px;color:var(--text-2);justify-content:flex-start;padding:0;box-shadow:none;}
+#grid .grid-hour{font-size:12px;}
 #grid .grid-hour,#rsGrid .grid-hour{height:42px;line-height:0;}   /* подпись часа стоит на линии часа */
 #rsGrid .grid-hour{background:var(--raised);box-shadow:none;}
 #rsGrid .grid-hour:first-child{line-height:1;}
@@ -2884,7 +2892,7 @@ input[type="checkbox"]{accent-color:var(--accent);}
 @media (hover:hover){#grid .grid-cell[data-agg="free"]:hover,#rsGrid .grid-cell[data-agg="free"]:hover{background:var(--hover);}}
 #grid .grid-busy,#grid .grid-off,#grid .grid-sel,#rsGrid .grid-busy,#rsGrid .grid-off,#rsGrid .grid-sel{margin:2px 3px 1px 4px;border-radius:6px;}
 .grid-busy{background:var(--busy);color:var(--text-2);container-type:size;overflow:hidden;text-align:center;}
-@container (min-height:22px){.grid-busy::before{content:'занято';display:block;padding-top:6px;font-size:11px;line-height:1.2;}}
+@container (min-height:22px){.grid-busy::before{content:'занято';display:block;padding-top:7px;font-size:12px;line-height:1.2;}}
 .grid-off{background:repeating-linear-gradient(135deg,var(--stripe) 0 5px,transparent 5px 10px);}
 .grid-sel{background:var(--accent);box-shadow:none;}
 .grid[data-dragging="true"] .grid-sel{background:var(--accent);opacity:.92;}
@@ -2896,8 +2904,16 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .grid-sel[data-short="true"] .grid-sel-time{color:var(--text);}
 .grid-sel[data-short="true"] .grid-sel-handle::before{background:var(--accent);}
 .drag-tip{background:var(--raised);color:var(--text);border-color:var(--accent);font-weight:500;box-shadow:none;}
-.grid-empty{padding:20px 0;font-size:14px;}
-.timeline-legend{gap:18px;margin-top:16px;font-size:12px;}
+.grid-empty{padding:20px 0;font-size:16px;}
+/* Столбцов больше, чем помещается: видно четыре, четвёртый — под размытием до самого
+   края экрана. Докрутили до конца — размытие гаснет (data-end). */
+.grid-section[data-more="true"] :is(.grid-head-wrap,.grid-fade){margin-right:-20px;}
+.grid-section[data-more="true"] :is(.grid-head-wrap,.grid-fade)::after{width:var(--grid-col,80px);opacity:1;
+  background:linear-gradient(to right,transparent,color-mix(in srgb,var(--bg) 50%,transparent));
+  -webkit-backdrop-filter:blur(2.5px);backdrop-filter:blur(2.5px);
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 35%);mask-image:linear-gradient(to right,transparent,#000 35%);}
+.grid-section[data-more="true"] :is(.grid-head-wrap,.grid-fade)[data-end="true"]::after{opacity:0;}
+.timeline-legend{gap:20px;margin-top:20px;font-size:14px;}
 .timeline-legend span{display:flex;align-items:center;gap:8px;}
 .timeline-legend-dot{width:14px;height:14px;margin:0;border-radius:4px;}
 .timeline-legend-dot[data-k="sel"]{background:var(--accent);}
@@ -2906,22 +2922,22 @@ input[type="checkbox"]{accent-color:var(--accent);}
 /* ---------- карта площадки ---------- */
 #studioMapWrap{padding-top:48px;}
 #studioMapWrap .section-label{margin-bottom:8px;}
-.studio-map-addr{margin-bottom:16px;font-size:14px;}
+.studio-map-addr{margin-bottom:16px;font-size:16px;}
 .studio-map{aspect-ratio:350/180;border:0;}
 .studio-map-actions{gap:10px;margin-top:16px;}
-.map-action{min-height:48px;padding:8px;border-radius:var(--r-ctl);background:none;font:500 14px/1.2 var(--f);}
+.map-action{min-height:52px;padding:8px;border-radius:var(--r-ctl);background:none;font:500 16px/1.2 var(--f);}
 /* ---------- нижняя плашка: цена и время сверху, гости и кнопка снизу ---------- */
 .summary-bar{gap:12px;padding:14px 20px calc(16px + env(safe-area-inset-bottom, 0px));background:var(--bg);box-shadow:none;}
 .sb-price{order:-1;flex:1 0 100%;display:flex;align-items:baseline;justify-content:space-between;gap:12px;}
-.sb-total{flex:none;font:500 18px/1.3 var(--f-mono);}
+.sb-total{flex:none;font:500 20px/1.3 var(--f-mono);letter-spacing:-.02em;}
 .sb-total small{font:inherit;color:inherit;}
-.sb-cap{margin:0;font-size:13px;line-height:1.3;color:var(--text-2);text-align:right;white-space:normal;}
+.sb-cap{margin:0;font-size:14px;line-height:1.3;color:var(--text-2);text-align:right;white-space:normal;}
 .sb-guests{gap:0;border:1px solid var(--line-strong);border-radius:var(--r-ctl);}
 .sb-guests button{width:44px;height:48px;border:0;border-radius:var(--r-ctl);background:none;color:var(--text);font-size:20px;}
 .sb-guests-n{min-width:44px;line-height:1.15;}
 .sb-guests-n b{font:500 15px/1.15 var(--f-mono);}
-.sb-guests-n small{font-size:11px;color:var(--text-2);}
-.sb-cta{flex:1 1 0;min-width:0;height:50px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--r-ctl);background:none;color:var(--text);font-size:15px;font-weight:500;}
+.sb-guests-n small{font-size:12px;color:var(--text-2);}
+.sb-cta{flex:1 1 0;min-width:0;height:50px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--r-ctl);background:none;color:var(--text);font-size:16px;font-weight:500;}
 .sb-cta[data-ready="true"]{border-color:var(--accent);color:var(--on-accent);}
 @media (max-width:350px){.sb-cta{flex:1 1 0;}}
 /* ---------- посуточно ---------- */
@@ -4550,7 +4566,7 @@ var PF = (function(){
     return (hi > lo ? 'от ' : '') + lo + ' ' + CUR + '/ч';
   }
   const DAY_NAMES = ['ВС','ПН','ВТ','СР','ЧТ','ПТ','СБ'];
-  const GRID_VISIBLE = 4.6;         // столько дней-столбцов видно сразу: 4 целых и край пятого — намёк, что дальше есть ещё
+  const GRID_VISIBLE = 4, GRID_CLEAR = 3, GRID_HOUR_W = 44;   // видно 4 столбца, четвёртый — под размытием: намёк, что дальше есть ещё
   const GRID_DAYS = 7;               // дней, помещающихся в экран без прокрутки (режим одного пространства)
   const DURATION_MAX_MIN = 8 * 60;   // максимум брони
   function maxSlots(){ return DURATION_MAX_MIN / SLOT_MIN; }
@@ -4979,7 +4995,7 @@ var PF = (function(){
       const w = gridScrollEl.clientWidth;
       if(!w || w === lastScrollerW) return;
       lastScrollerW = w;
-      if(HALLS.length && gridMode()==='days') renderGrid();
+      if(HALLS.length) renderGrid();
       else syncGridHead();   // длина прокрутки для шапки поменялась
     }).observe(gridScrollEl);
   }
@@ -5005,19 +5021,16 @@ var PF = (function(){
       return;
     }
     gridHeadWrap.style.display = '';
-    // Обе сетки (залы и дни) прокручиваются по горизонтали. Залы — с
-    // минимальной шириной под название; дни — ширина подобрана так, чтобы
-    // ровно GRID_DAYS столбцов помещались в экран, а остальные дни месяца
-    // уезжали вправо. Зазор — 4px между всеми столбцами, включая колонку часов.
-    const days = gridMode()==='days';
-    let colW = '76px';
-    if(days){
-      const avail = gridScrollEl.clientWidth;
-      colW = (avail ? Math.max(44, Math.floor((avail - 40 - Math.ceil(GRID_VISIBLE)*4) / GRID_VISIBLE)) : 60) + 'px';
-    }
-    const tpl = days
-      ? `40px repeat(${cols.length}, ${colW})`
-      : `40px repeat(${cols.length}, minmax(${colW}, 1fr))`;
+    // Столбцов больше четырёх — ширина такая, чтобы в экран вошло ровно GRID_VISIBLE;
+    // сетка при этом идёт до правого края экрана (data-more). Иначе делят ширину поровну.
+    const more = cols.length > GRID_VISIBLE;
+    gridSectionEl.dataset.more = String(more);
+    const avail = gridScrollEl.clientWidth;
+    const colW = avail ? Math.max(60, Math.floor((avail - GRID_HOUR_W) / GRID_VISIBLE)) : 78;
+    gridSectionEl.style.setProperty('--grid-col', colW + 'px');
+    const tpl = more
+      ? `${GRID_HOUR_W}px repeat(${cols.length}, ${colW}px)`
+      : `${GRID_HOUR_W}px repeat(${cols.length}, minmax(0, 1fr))`;
     for(const el of [gridEl, gridHeadEl]){
       el.dataset.fit = 'false';
       el.style.gridTemplateColumns = tpl;
@@ -5092,8 +5105,19 @@ var PF = (function(){
     if(!el) return;
     const x = el.getBoundingClientRect().left - gridEl.getBoundingClientRect().left;
     const w = el.offsetWidth, view = gridScrollEl.scrollLeft, vw = gridScrollEl.clientWidth;
-    if(x < view + 44 || x + w > view + vw) gridScrollEl.scrollLeft = Math.max(0, x - 44);
+    if(x < view + GRID_HOUR_W || x + w > view + vw - gridBlurW()) gridScrollEl.scrollLeft = Math.max(0, x - GRID_HOUR_W);
   }
+  // Сколько справа закрыто размытием: столбец, пока сетку не докрутили до конца.
+  function gridBlurW(){
+    return gridSectionEl.dataset.more === 'true' && gridFadeEl.dataset.end !== 'true' ? parseFloat(gridSectionEl.style.getPropertyValue('--grid-col')) || 0 : 0;
+  }
+  // Время выбрали в столбце под размытием — подвигаем сетку, чтобы он стал ясным.
+  gridEl.addEventListener('click', () => requestAnimationFrame(() => {
+    const el = gridEl.querySelector('.grid-sel'), blur = gridBlurW();
+    if(!el || !blur) return;
+    const over = el.getBoundingClientRect().right - (gridScrollEl.getBoundingClientRect().right - blur);
+    if(over > 4) gridScrollEl.scrollBy({ left:over + 3, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }));
 
   async function refreshGrid(){
     await fetchBusy();
@@ -5350,15 +5374,15 @@ var PF = (function(){
     var hiddenN = lines.length - INCLUDED_COLLAPSED;
     box.innerHTML = '<div class="section-label">Оснащение для ' + esc(HALL_PURPOSE_GEN[cur.code] || 'аренды') + '</div>' +
       '<div class="feat-grid">' + lines.map(function(x){
-        return '<div class="feat" data-on="true"><span class="feat-mark">✓</span><span class="feat-label">' + esc(x.label) +
+        return '<div class="feat" data-on="true"><span class="feat-label">' + esc(x.label) +
           (Number.isInteger(x.qty) && x.qty > 0 ? ' <span class="feat-qty">· ' + x.qty + ' шт.</span>' : '') + '</span></div>';
       }).join('') + '</div>' +
-      (hiddenN > 0 ? '<button class="feat-more" type="button">Показать всё · ' + lines.length + '</button>' : '');
+      (hiddenN > 0 ? '<button class="feat-more" type="button">Показать все · ' + lines.length + '</button>' : '');
     var cells = box.querySelectorAll('.feat'), more = box.querySelector('.feat-more'), open = false;
     function apply(){
       cells.forEach(function(el, k){ el.hidden = !open && k >= INCLUDED_COLLAPSED; });
       box.dataset.collapsed = (!open && cells.length > INCLUDED_COLLAPSED) ? 'true' : 'false';
-      if(more) more.textContent = open ? 'Свернуть' : 'Показать всё · ' + lines.length;
+      if(more) more.textContent = open ? 'Свернуть' : 'Показать все · ' + lines.length;
     }
     if(more){
       apply();
@@ -5414,7 +5438,6 @@ var PF = (function(){
   // Один пункт «есть/нет»: зачёркнутый серый = в зале такого нет.
   function featHtml(label, on){
     return '<div class="feat" data-on="'+(on?'true':'false')+'">' +
-      '<span class="feat-mark">'+(on?'✓':'✕')+'</span>' +
       '<span class="feat-label">'+esc(label)+'</span></div>';
   }
 
@@ -5458,13 +5481,13 @@ var PF = (function(){
     var hidden = items.length - INCLUDED_COLLAPSED;
     box.innerHTML = '<div class="section-label">Пространство и удобства</div>' +
       '<div class="feat-grid">' + items.map(function(it){ return featHtml(it.label, it.on); }).join('') + '</div>' +
-      (hidden > 0 ? '<button class="feat-more" type="button">Показать все</button>' : '');
+      (hidden > 0 ? '<button class="feat-more" type="button">Показать все · ' + items.length + '</button>' : '');
     var cells = box.querySelectorAll('.feat');
     var more = box.querySelector('.feat-more');
     function apply(open){
       cells.forEach(function(el, i){ el.hidden = !open && i >= INCLUDED_COLLAPSED; });
       box.dataset.collapsed = (!open && cells.length > INCLUDED_COLLAPSED) ? 'true' : 'false';
-      if(more) more.textContent = open ? 'Свернуть' : 'Показать все';
+      if(more) more.textContent = open ? 'Свернуть' : 'Показать все · ' + items.length;
     }
     if(more){
       var open = false, grid = box.querySelector('.feat-grid');
@@ -5741,7 +5764,7 @@ var PF = (function(){
         .filter(r => typeof r === 'number' && isFinite(r));
       if(!rates.length) return { big:'—', cap:'' };
       const lo = Math.min.apply(null, rates), hi = Math.max.apply(null, rates);
-      return { big:(hi > lo ? 'от ' : '') + moneyTxt(lo), cap:'в час' };
+      return { big:(hi > lo ? 'от ' : '') + moneyTxt(lo), cap:'за час' };
     }
     let rates = [], per = [];
     hourlyHalls().forEach(h => {
@@ -5753,7 +5776,7 @@ var PF = (function(){
       });
     });
     rates = rates.filter(r => typeof r === 'number' && isFinite(r));
-    if(rates.length) return { big:'от ' + moneyTxt(Math.min.apply(null, rates)), cap:'в час' };
+    if(rates.length) return { big:'от ' + moneyTxt(Math.min.apply(null, rates)), cap:'за час' };
     if(per.length) return { big:'от ' + moneyTxt(Math.min.apply(null, per)), cap:'с гостя' };
     return { big:'—', cap:'' };
   }
@@ -5920,7 +5943,7 @@ var PF = (function(){
       start: early ? s.early.from : s.checkIn, end: late ? s.late.to : s.checkOut };
   }
   function nightlyHint(hall){
-    if(!N.in) return { t:'Выберите дату заезда. Цена под датой — за ночь: жёлтым — выходные, зелёным — сезон или праздник.' };
+    if(!N.in) return { t:'Выберите дату заезда. Цена под датой — за ночь.' };
     if(!N.out){
       const m = ntMin(hall.nightly, N.in, ntAdd(N.in, 7));
       return { t:'Заезд ' + ntHuman(N.in) + '. Теперь выберите дату выезда' + (m > 1 ? ' (на эти даты — от ' + ntFromWord(m) + ')' : '') + '.' };
@@ -7122,7 +7145,7 @@ var PF = (function(){
     // дата из поиска дальше этих первых 7 — выделенная клетка осталась бы за
     // краем экрана. Пересобираем окно ТОЧНО на дату брони: тогда она —
     // самый первый день и видна сразу, без пролистывания.
-    if(state.dates.slice(0, Math.floor(GRID_VISIBLE)).findIndex(d => dateKey(d) === ps.date) < 0){
+    if(state.dates.slice(0, GRID_CLEAR).findIndex(d => dateKey(d) === ps.date) < 0){
       state.dates = buildDatesForMonthWindow(new Date(ps.date + 'T00:00:00'));
     }
     // Назначение, под которое поиск нашёл окно: у него своя вместимость, минимум и цена.
