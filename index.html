@@ -2825,6 +2825,12 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .panel-summary-total .ps-label{color:var(--text);font-weight:500;}
 .panel-summary-total .ps-value{font:500 22px/1.2 var(--f-mono);color:var(--text);}
 .panel-summary-hint{margin:0 0 8px;line-height:1.5;}
+.ps-ex-t{margin:26px 0 10px;font:500 15px/1.3 var(--f);color:var(--text);}
+.nt-exr .t small{margin-top:2px;}
+.nt-exr input{width:22px;height:22px;margin:0 11px;appearance:none;-webkit-appearance:none;border:1px solid var(--line-strong);border-radius:6px;background:none;cursor:pointer;}
+.nt-exr input:checked{border-color:var(--accent);background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5l2.8 2.8L12 5.5'/%3E%3C/svg%3E") center/16px no-repeat;}
+:root[data-theme="dark"] .nt-exr input:checked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23131210' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5l2.8 2.8L12 5.5'/%3E%3C/svg%3E");}
+.nt-exr input:disabled{cursor:default;}
 #psPack{margin-top:10px;}
 .offer-note{margin-top:12px;font-size:12px;}
 .auth-title{text-align:left;}
@@ -3124,6 +3130,7 @@ input[type="checkbox"]{accent-color:var(--accent);}
     <div class="panel-summary-row"><span class="ps-label">Время</span><span class="ps-value" id="psTime"></span></div>
     <div class="panel-summary-row"><span class="ps-label">Гостей</span><span class="ps-value" id="psPeople"></span></div>
     <div class="panel-summary-hint" id="psPack" hidden></div>
+    <div id="psExtras" hidden></div>
     <div class="panel-summary-row panel-summary-total"><span class="ps-label">Сумма</span><span class="ps-value" id="psPrice"></span></div>
     <div class="panel-summary-hint" id="psBreak" hidden></div>
     <div class="panel-summary-hint" id="psPolicy" hidden></div>
@@ -3753,7 +3760,7 @@ var PF = (function(){
     });
   }
 
-  let HALLS = [], EQUIPMENT = [], WEEK_HOURS;   // EQUIPMENT — только для кабинета владельца
+  let HALLS = [], EQUIPMENT = [], WEEK_HOURS;   // EQUIPMENT — допы за плату
   let STUDIO_TZ = 'Europe/Minsk';   // IANA-таймзона студии, приходит в /config
   let SLOT_MIN = 60;               // строка сетки: шаг открытого пространства, в обзоре — самый мелкий из шагов
   let STUDIO_STEP = 60;            // шаг студии (/config.slotStep): 15, 30 или 60
@@ -3893,6 +3900,7 @@ var PF = (function(){
     STUDIO_STEP = [15, 30, 60].indexOf(cfg.slotStep) >= 0 ? cfg.slotStep : 60;
     STUDIO_DSTEP = [15, 30, 60].indexOf(cfg.durationStepMin) >= 0 ? cfg.durationStepMin : null;
     EQUIPMENT = (cfg.equipment || []).slice();
+    state.extras = {};
     HALLS.forEach(h => { allHallsById[h.id] = h; });
     if(!HALLS.some(h => h.id === state.hallId)) state.hallId = HALLS[0] ? HALLS[0].id : null;
     WEEK_HOURS = normalizeWeekHours(cfg);
@@ -4224,10 +4232,69 @@ var PF = (function(){
     const hours = state.packageHours != null ? state.packageHours : state.durationHours;
     return gpCharge(hall.guestPricing, state.people, hours);
   }
+  // ---------- Допы за плату ----------
+  // Доп один на все пространства площадки, поэтому сколько его свободно, зависит от
+  // времени: спрашиваем сервер (extras-free) для выбранного интервала. Последнее слово
+  // всё равно за ним — бронь с занятым допом он не примет.
+  let EX_FREE = { key:'', map:null };
+  function exKey(date, start, end, endDate){ return 'date=' + date + '&start=' + start + '&end=' + end + (endDate ? '&endDate=' + endDate : ''); }
+  function exHourKey(){ return exKey(dateKey(currentDate()), state.startMinutes, state.startMinutes + Math.round(state.durationHours * 60)); }
+  function loadExFree(key, done, force){
+    if(EX_FREE.key === key && !force) return;
+    if(EX_FREE.key !== key) EX_FREE = { key, map:null };
+    api('GET', '/extras-free?' + key).then(m => { if(EX_FREE.key === key){ EX_FREE.map = m; done(); } }, () => {});
+  }
+  function exForHall(e, hall){ return !Array.isArray(e.hallIds) || !e.hallIds.length || !!(hall && e.hallIds.indexOf(hall.id) >= 0); }
+  // Сколько штук можно взять сейчас: 0 — всё разобрано на это время.
+  function exCap(e){
+    const all = e.stock != null ? e.stock : (e.maxQty || 1), free = EX_FREE.map && EX_FREE.map[e.id];
+    return free == null ? all : Math.min(all, free);
+  }
+  function exPer(u){ return u === 'hour' ? 'за час' : u === 'night' ? 'за ночь' : 'за бронь'; }
+  // Строка допа: галочка, когда штука одна, иначе − N +; занятый — серым.
+  function exRowHtml(e, k){
+    const cap = exCap(e), price = '+' + esc(ntMoney(e.price)) + ' ' + exPer(e.unit), many = (e.stock != null ? e.stock : (e.maxQty || 1)) > 1;
+    if(cap <= 0) return '<label class="nt-exr dis"><span class="t">' + esc(e.name) + '<small>Занят в это время</small></span><input type="checkbox" disabled></label>';
+    if(!many) return '<label class="nt-exr"><span class="t">' + esc(e.name) + '<small>' + price + '</small></span><input type="checkbox" data-ex="' + esc(e.id) + '"' + (k ? ' checked' : '') + '></label>';
+    return '<div class="nt-exr"><span class="t">' + esc(e.name) + '<small>' + price + ' · ' + (e.stock != null && EX_FREE.map ? 'свободно ' : 'до ') + cap + ' шт.</small></span><span class="nt-qty"><button type="button" data-exm="' + esc(e.id) + '" aria-label="Меньше"' + (k <= 0 ? ' disabled' : '') + '>−</button><b>' + k + '</b><button type="button" data-exp="' + esc(e.id) + '" aria-label="Больше"' + (k >= cap ? ' disabled' : '') + '>+</button></span></div>';
+  }
+  // bag — где хранится выбор (id -> штук), after — что перерисовать.
+  function exWire(box, bag, after){
+    const set = (id, d) => { const e = EQUIPMENT.find(x => x.id === id); bag[id] = Math.max(0, Math.min(exCap(e), d)); haptic('light'); after(); };
+    box.querySelectorAll('[data-ex]').forEach(c => { c.onchange = () => set(c.dataset.ex, c.checked ? 1 : 0); });
+    box.querySelectorAll('[data-exm]').forEach(b => { b.onclick = () => set(b.dataset.exm, (bag[b.dataset.exm] || 0) - 1); });
+    box.querySelectorAll('[data-exp]').forEach(b => { b.onclick = () => set(b.dataset.exp, (bag[b.dataset.exp] || 0) + 1); });
+  }
+  // Допы почасовой брони: «за бронь» и «за час», этого пространства или общие.
+  function hourExtras(){
+    const hall = currentHall();
+    return (EQUIPMENT || []).filter(e => e.active !== false && e.unit !== 'night' && exForHall(e, hall));
+  }
+  function pickedExtras(){
+    const known = EX_FREE.key === exHourKey();
+    return hourExtras().map(e => ({ e, qty: Math.min(state.extras[e.id] || 0, known ? exCap(e) : 999) })).filter(x => x.qty > 0);
+  }
+  // Зеркало lib/rules.js extrasCharge.
+  function extrasCharge(rows, hours){ return rows.reduce((sum, e) => sum + e.price * (e.unit === 'hour' ? hours : 1) * (e.qty || 1), 0); }
+  function extrasPrice(){
+    return extrasCharge(pickedExtras().map(x => ({ price:x.e.price, unit:x.e.unit, qty:x.qty })), state.packageHours != null ? state.packageHours : state.durationHours);
+  }
+  function renderPanelExtras(){
+    const box = document.getElementById('psExtras'), list = nightlyOpen() ? [] : hourExtras();
+    box.hidden = !list.length;
+    const foc = box.contains(document.activeElement) ? document.activeElement : null;
+    const sel0 = foc && ['ex', 'exm', 'exp'].filter(k => foc.dataset[k]).map(k => '[data-' + k + '="' + CSS.escape(foc.dataset[k]) + '"]')[0];
+    const qty = {}; pickedExtras().forEach(x => { qty[x.e.id] = x.qty; });
+    box.innerHTML = list.length ? '<div class="ps-ex-t">Допы</div><div class="nt-ex">' + list.map(e => exRowHtml(e, qty[e.id] || 0)).join('') + '</div>' : '';
+    exWire(box, state.extras, () => { renderPanelExtras(); renderSummary(); });
+    const again = sel0 && box.querySelector(sel0); if(again) again.focus();
+    renderPanelPrice();
+  }
   function computePrice(){
     let base = baseRoomPrice() + guestPrice();
     // Пакет — фиксированная цена; иначе от 8 часов действует скидка «Целый день».
     if(state.packageHours == null) base = base * (100 - fullDayPct(pricingHall(), state.durationHours)) / 100;
+    base += extrasPrice();
     if(state.packageHours == null && lastMinuteActive()){
       return +(base * (100 - STUDIO_LASTMINUTE.pct) / 100).toFixed(2);
     }
@@ -4345,7 +4412,7 @@ var PF = (function(){
     durationHours: 1,
     people: 1,
     hallId: null,        // выбранное пространство (id из cfg.halls)
-    equipment: [],       // ВСЕГДА пусто: выбор оборудования убран из брони
+    extras: {},          // допы почасовой брони: id -> штук (выбираются в окне подтверждения)
     packageHours: null,  // выбранный пакет (фикс цена/длительность) или null
     purpose: null,       // выбранная цель аренды (0042); null = первая у пространства
   };
@@ -4501,11 +4568,12 @@ var PF = (function(){
     const br = document.getElementById('psBreak');
     if(!br) return;
     const rent = baseRoomPrice();
-    br.hidden = !(g && guests > 0);
-    br.textContent = (g && guests > 0)
-      ? (gpRentApplies(g) ? 'аренда ' + gpMoney(rent) + ' + ' : '') + gpGuests(state.people) + ' ' + gpMoney(guests) + ' ' + CUR +
-        (state.packageHours == null && lastMinuteActive() ? ', со скидкой −' + STUDIO_LASTMINUTE.pct + '%' : '')
-      : '';
+    const ex = extrasPrice(), withG = !!(g && guests > 0);
+    br.hidden = !(withG || ex > 0);
+    br.textContent = br.hidden ? '' :
+      [gpRentApplies(g) ? 'аренда ' + gpMoney(rent) : '', withG ? gpGuests(state.people) + ' ' + gpMoney(guests) : '', ex > 0 ? 'допы ' + gpMoney(ex) : ''].filter(Boolean).join(' + ') + ' ' + CUR +
+        (state.packageHours == null && fullDayPct(pricingHall(), state.durationHours) ? ', скидка за целый день −' + fullDayPct(pricingHall(), state.durationHours) + '% на аренду' : '') +
+        (state.packageHours == null && lastMinuteActive() ? ', со скидкой −' + STUDIO_LASTMINUTE.pct + '%' : '');
   }
 
   document.getElementById('peopleMinus').addEventListener('click', ()=>{
@@ -5629,8 +5697,7 @@ var PF = (function(){
   // Допы для посуточной брони: «за раз» и «за ночь», этого пространства или общие (0066).
   function ntExtras(hall){
     hall = hall || nightlyOpen();
-    return (EQUIPMENT || []).filter(e => e.active !== false && (e.unit === 'flat' || e.unit === 'night') &&
-      (!Array.isArray(e.hallIds) || !e.hallIds.length || (hall && e.hallIds.indexOf(hall.id) >= 0)));
+    return (EQUIPMENT || []).filter(e => e.active !== false && (e.unit === 'flat' || e.unit === 'night') && exForHall(e, hall));
   }
   function nightlyQuote(hall){
     if(!N.in || !N.out) return null;
@@ -5649,7 +5716,7 @@ var PF = (function(){
     if(late) rows.push(['Поздний выезд до ' + ntHm(s.late.to), s.late.price]);
     const picked = [];
     ntExtras().forEach(e => {
-      const k = Math.min(N.ex[e.id] || 0, e.maxQty || 1); if(!k) return;
+      const k = Math.min(N.ex[e.id] || 0, exCap(e)); if(!(k > 0)) return;
       const per = e.unit === 'night' ? n : 1;
       rows.push([e.name + (k > 1 ? ' × ' + k : '') + (e.unit === 'night' ? ' × ' + n + ' ' + ntWord(n) : ''), e.price * k * per]);
       picked.push({ id:e.id, qty:k });
@@ -5706,16 +5773,14 @@ var PF = (function(){
     h += '<div class="nt-times"><div><small>Заезд</small><b>' + (N.in ? ntHuman(N.in) + ', ' : '') + 'с ' + ntHm(N.early && ntEarlyOk(hall) ? s.early.from : s.checkIn) + '</b></div>' +
       '<div><small>Выезд</small><b>' + (N.out ? ntHuman(N.out) + ', ' : '') + 'до ' + ntHm(N.late && ntLateOk(hall) ? s.late.to : s.checkOut) + '</b></div></div>';
     // допы
-    const ex = ntExtras();
+    const ex = ntExtras(), q0 = ex.length && nightlyQuote(hall);
+    if(q0) loadExFree(exKey(N.in, q0.start, q0.end, N.out), renderSummary);
+    else EX_FREE = { key:'', map:null };
     if(s.early || s.late || ex.length){
       h += '<div class="nt-sub">Допы</div><div class="nt-ex">';
       if(s.early){ const ok = ntEarlyOk(hall); h += '<label class="' + (ok ? '' : 'dis') + '"><input type="checkbox" id="ntEarly"' + (N.early && ok ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>Ранний заезд с ' + ntHm(s.early.from) + ' · +' + esc(ntMoney(s.early.price)) + '<span class="why">' + (!N.in ? 'Сначала выберите даты' : ok ? 'Накануне домик свободен' : 'Накануне в домике живут гости — раньше ' + ntHm(s.checkIn) + ' не получится') + '</span></span></label>'; }
       if(s.late){ const ok = ntLateOk(hall); h += '<label class="' + (ok ? '' : 'dis') + '"><input type="checkbox" id="ntLate"' + (N.late && ok ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>Поздний выезд до ' + ntHm(s.late.to) + ' · +' + esc(ntMoney(s.late.price)) + '<span class="why">' + (!N.out ? 'Сначала выберите даты' : ok ? 'В день выезда никто не заезжает' : 'В день выезда заезжают следующие гости') + '</span></span></label>'; }
-      ex.forEach(e => {
-        const k = Math.min(N.ex[e.id] || 0, e.maxQty || 1), unit = e.unit === 'night' ? 'за ночь' : 'за раз', mx = e.maxQty || 1;
-        if(mx <= 1) h += '<label><input type="checkbox" data-ex="' + esc(e.id) + '"' + (k ? ' checked' : '') + '><span>' + esc(e.name) + ' · +' + esc(ntMoney(e.price)) + ' ' + unit + '</span></label>';
-        else h += '<div class="nt-exr"><span class="t">' + esc(e.name) + '<small>+' + esc(ntMoney(e.price)) + ' ' + unit + ' · до ' + mx + ' шт.</small></span><span class="nt-qty"><button type="button" data-exm="' + esc(e.id) + '" aria-label="Меньше"' + (k <= 0 ? ' disabled' : '') + '>−</button><b>' + k + '</b><button type="button" data-exp="' + esc(e.id) + '" aria-label="Больше"' + (k >= mx ? ' disabled' : '') + '>+</button></span></div>';
-      });
+      ex.forEach(e => { h += exRowHtml(e, Math.max(0, Math.min(N.ex[e.id] || 0, exCap(e)))); });
       h += '</div>';
     }
     // итог
@@ -5731,9 +5796,7 @@ var PF = (function(){
     box.querySelectorAll('.nt-d').forEach(b => { b.onclick = () => nightlyPick(hall, b.dataset.d); });
     const e1 = document.getElementById('ntEarly'); if(e1) e1.onchange = () => { N.early = e1.checked; renderSummary(); };
     const l1 = document.getElementById('ntLate'); if(l1) l1.onchange = () => { N.late = l1.checked; renderSummary(); };
-    box.querySelectorAll('[data-ex]').forEach(c => { c.onchange = () => { N.ex[c.dataset.ex] = c.checked ? 1 : 0; renderSummary(); }; });
-    box.querySelectorAll('[data-exm]').forEach(b => { b.onclick = () => { N.ex[b.dataset.exm] = Math.max(0, (N.ex[b.dataset.exm] || 0) - 1); renderSummary(); }; });
-    box.querySelectorAll('[data-exp]').forEach(b => { b.onclick = () => { const e = ntExtras().find(x => x.id === b.dataset.exp); N.ex[b.dataset.exp] = Math.min((e && e.maxQty) || 1, (N.ex[b.dataset.exp] || 0) + 1); renderSummary(); }; });
+    exWire(box, N.ex, renderSummary);
   }
   function nightlyPick(hall, d){
     if(d < ntToday()) return;
@@ -5785,6 +5848,7 @@ var PF = (function(){
     document.getElementById('psTime').textContent = 'Заезд с ' + ntHm(q.start) + ', выезд до ' + ntHm(q.end) + ' · ' + q.n + ' ' + ntWord(q.n);
     document.getElementById('psPeople').textContent = state.people;
     document.getElementById('psPrice').textContent = ntMoney(q.total);
+    renderPanelExtras();   // у посуточной допы выбраны на странице — здесь блок пуст
     const br = document.getElementById('psBreak');
     br.hidden = false; br.textContent = q.rows.map(r => r[0] + ' — ' + ntMoney(r[1])).join('\n'); br.style.whiteSpace = 'pre-line';
     const pol = document.getElementById('psPolicy');
@@ -5872,7 +5936,10 @@ var PF = (function(){
     const pol = document.getElementById('psPolicy');
     if(pol){ pol.hidden = !STUDIO_CFG; pol.textContent = STUDIO_CFG ? policyLines(STUDIO_CFG) : ''; }
     renderPeople();   // вместимость зависит от пространства — обновляем при открытии
-    document.getElementById('psPrice').textContent = `${priceLabel()} ${CUR}`;
+    document.getElementById('psBreak').style.whiteSpace = '';
+    document.getElementById('confirmError').textContent = '';
+    if(hourExtras().length) loadExFree(exHourKey(), () => { renderPanelExtras(); renderSummary(); }, true);
+    renderPanelExtras();
     overlay.dataset.open='true';
     panel.dataset.open='true';
   }
@@ -6073,9 +6140,13 @@ var PF = (function(){
 
   const confirmErrorNote=document.getElementById('confirmError');
 
+  // Допы брони одной строкой: «Вспышка, Стул × 2».
+  function exLine(list){ return (Array.isArray(list) ? list : []).map(e => e.name + (e.qty > 1 ? ' × ' + e.qty : '')).join(', '); }
+
   async function submitBooking(){
     const start=state.startMinutes, end=state.startMinutes+Math.round(state.durationHours*60);
     confirmErrorNote.textContent='';
+    const extras = pickedExtras().map(x => ({ id:x.e.id, qty:x.qty }));
     confirmBtn.disabled=true;
     confirmBtn.textContent='Отправка…';
 
@@ -6095,7 +6166,7 @@ var PF = (function(){
         date: dateKey(currentDate()),
         start, end,
         people: state.people,
-        equipment: state.equipment.slice(),
+        extras: extras.length ? extras : undefined,
         name: nameInput.value.trim(),
         phone: PF.e164(phoneInput),
         comment: noteInput.value.trim() || undefined,
@@ -6108,7 +6179,7 @@ var PF = (function(){
         source: cameFromCatalog ? 'catalog' : 'direct',
       });
 
-      const equipLine = (booking.equipment || []).map(e => e.name).join(', ');
+      const equipLine = exLine(booking.equipment);
       const isPending = booking.status === 'pending';
       // Сообщения о решении студии приходят в Telegram; у входившего по телефону
       // без привязки их не будет — говорим об этом сразу.
@@ -6138,6 +6209,7 @@ var PF = (function(){
           ? 'Ответ площадки сам не придёт: у вас не привязан Telegram. Привяжите его — или смотрите статус в «Моих бронях».'
           : 'Напоминание и сообщения об отмене сами не придут: у вас не привязан Telegram. Привяжите его, чтобы получать их бесплатно.';
       }
+      state.extras = {};
       closePanel();
       document.getElementById('mainView').dataset.hidden='true';
       document.getElementById('summaryBar').style.display='none';
@@ -6147,6 +6219,9 @@ var PF = (function(){
     } catch(e){
       confirmErrorNote.textContent=e.message;
       refreshGrid();
+      // Доп могли забрать, пока заполняли форму: перечитываем, занятый снимется сам.
+      if(nightlyOpen()){ EX_FREE = { key:'', map:null }; renderSummary(); }
+      else if(hourExtras().length) loadExFree(exHourKey(), () => { renderPanelExtras(); renderSummary(); }, true);
     } finally{
       confirmBtn.disabled=false;
       confirmBtn.textContent='Подтвердить бронь';
@@ -6718,6 +6793,7 @@ var PF = (function(){
       ${b.studioName ? '<div class="booking-studio">'+esc(b.studioName)+(b.studioCity ? ' · '+esc(b.studioCity) : '')+'</div>' : ''}
       ${b.address ? '<div class="booking-address">'+esc(b.address)+'</div>' : ''}
       <div class="booking-meta">${esc(hall)}${b.purpose && HALL_PURPOSE_RU[b.purpose] ? ' · ' + esc(HALL_PURPOSE_RU[b.purpose]) : ''} · ${b.endDate ? 'заезд с ' + minutesToLabel(b.start) + ', выезд до ' + minutesToLabel(b.end) : minutesToLabel(b.start) + '–' + minutesToLabel(b.end)} · ${esc(b.people)} чел.</div>
+      ${exLine(b.equipment) ? '<div class="booking-meta">Допы: '+esc(exLine(b.equipment))+'</div>' : ''}
       <div class="booking-price">${esc(b.price)} ${CUR}</div>
     `;
     // Wi-Fi пространства: сервер отдаёт его только владельцу подтверждённой брони.
@@ -7123,7 +7199,7 @@ var PF = (function(){
     }
     total += gpCharge(ph.guestPricing, b.people || 1, hours);
     total = total * (100 - fullDayPct(ph, hours)) / 100;
-    (Array.isArray(b.equipment) ? b.equipment : []).forEach(eq => { total += eq.unit === 'hour' ? eq.price * hours : eq.price; });
+    total += extrasCharge(Array.isArray(b.equipment) ? b.equipment : [], hours);
     total = +total.toFixed(2);
     const lm = RS.cfg && RS.cfg.lastminute;
     if(lm && lm.enabled){
