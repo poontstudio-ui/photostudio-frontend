@@ -2911,6 +2911,8 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .pkg-chip[data-active="true"] b{color:var(--on-accent);}
 /* ---------- сетка времени ---------- */
 .grid-section{padding-top:20px;}
+.grid-section .grid-fade{transition:opacity .15s;}
+.grid-section[data-loading="true"] .grid-fade{opacity:.45;pointer-events:none;transition-delay:.25s;}
 .grid-hint{margin:0 0 16px;font-size:14px;line-height:1.5;}
 .repeat-hint{padding:12px 4px 12px 16px;margin-bottom:20px;border-color:var(--line-strong);border-radius:var(--r-ctl);background:none;line-height:1.5;}
 .repeat-hint b{font-weight:500;color:var(--text);}
@@ -4722,41 +4724,47 @@ var PF = (function(){
     return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
   }
 
-  // Лента дат прокручивается к выбранному дню. Без этого после прыжка
-  // слайдером месяцев (выбирается 1 число) лента оставалась прокрученной
-  // туда, где её бросило прошлое окно, и активный чип был за экраном —
-  // выглядело так, будто день не выбран вовсе. scrollIntoView не подходит:
-  // он тянет за собой вертикальную прокрутку страницы.
-  function scrollChipIntoView(row, chip){
-    if(!row || !chip) return;
-    const target = chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2;
-    row.scrollLeft = Math.max(0, Math.min(target, row.scrollWidth - row.clientWidth));
+  // Лента дней (главный экран, перенос брони, поиск). Пока набор дней тот же, чипы
+  // не пересоздаём — только переносим отметку, поэтому при выборе дня лента
+  // остаётся на месте. Прокручиваем сами лишь когда выбранный день целиком за
+  // экраном (прыжок по месяцам). scrollIntoView не подходит: он тянет за собой
+  // вертикальную прокрутку страницы.
+  function paintDateRow(row, dates, activeKey, onPick){
+    if(!row) return;
+    const sig = dates.map(dateKey).join();
+    row._onPick = onPick;
+    if(row._sig !== sig){
+      row._sig = sig;
+      row.innerHTML = '';
+      row.scrollLeft = 0;
+      dates.forEach((d, i) => {
+        const chip = document.createElement('div');
+        chip.className = 'date-chip';
+        chip.dataset.date = dateKey(d);
+        chip.innerHTML = `<div class="date-day">${DAY_NAMES[d.getDay()]}</div><div class="date-num">${d.getDate()}</div>`;
+        chip.addEventListener('click', () => { if(chip.dataset.active !== 'true') row._onPick(i, chip.dataset.date); });
+        row.appendChild(chip);
+      });
+    }
+    for(const chip of row.children) chip.dataset.active = String(chip.dataset.date === activeKey);
+    keepChipVisible(row);
+  }
+  function keepChipVisible(row){
+    const chip = row.querySelector('.date-chip[data-active="true"]');
+    if(!chip || !row.clientWidth) return;
+    const c = chip.getBoundingClientRect(), b = row.getBoundingClientRect();
+    if(c.right > b.left + 4 && c.left < b.right - 4) return;
+    row.scrollLeft += c.left - b.left - (b.width - c.width) / 2;
   }
 
   function renderDates(){
-    const row = document.getElementById('dateRow');
-    row.innerHTML='';
-    let activeChip = null;
-    state.dates.forEach((d,i)=>{
-      const chip=document.createElement('div');
-      chip.className='date-chip';
-      chip.dataset.active=(i===state.dateIndex).toString();
-      if(i===state.dateIndex) activeChip = chip;
-      chip.innerHTML=`
-        <div class="date-day">${DAY_NAMES[d.getDay()]}</div>
-        <div class="date-num">${d.getDate()}</div>
-      `;
-      chip.addEventListener('click', ()=>{
-        if(state.dateIndex===i) return;
-        state.dateIndex=i;
-        haptic('light');
-        clearSelection();
-        renderAll();
-        refreshGrid();
-      });
-      row.appendChild(chip);
+    paintDateRow(document.getElementById('dateRow'), state.dates, dateKey(currentDate()), (i)=>{
+      state.dateIndex=i;
+      haptic('light');
+      clearSelection();
+      renderAll();
+      refreshGrid();
     });
-    scrollChipIntoView(row, activeChip);
   }
 
   // Слайдер месяцев: перепрыгивает окно дат (state.dates — все дни до конца
@@ -4903,19 +4911,60 @@ var PF = (function(){
   // Занятость: ключ столбца -> [{start,end}] в минутах от полуночи.
   let BUSY = {};
 
+  // Всё полученное помним (AV), чтобы день, который уже знаем, показать сразу и
+  // один раз, а не сначала с чужой занятостью и потом со своей.
+  const AV = new Map();
+  const avKey = (hallId, date) => TENANT_ID + '|' + hallId + '|' + date;
+  function avUrl(q){ return API_BASE + '/api/t/' + TENANT_ID + '/availability?' + q; }
+  async function avGet(url){
+    const res = await fetch(url, { headers: authHeaders() });
+    const data = res.ok ? await res.json() : null;
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
+  }
+  // Занятость показанных столбцов из памяти; null — хотя бы одного ещё не знаем.
+  function knownBusy(){
+    const out = {};
+    for(const c of gridColumns()){
+      const v = AV.get(avKey(c.hall.id, dateKey(c.date)));
+      if(!v) return null;
+      out[c.key] = v;
+    }
+    return out;
+  }
+  let busySeq = 0;
   async function fetchBusy(){
-    BUSY = {};
-    if(!HALLS.length || !TENANT_ID || nightlyOpen() || !gridHall()) return;
-    const base = API_BASE + '/api/t/' + TENANT_ID + '/availability';
-    const url = gridMode()==='halls'
-      ? base + '?date=' + dateKey(currentDate())
-      : base + '?hallId=' + encodeURIComponent(gridHall().id) +
-        '&from=' + dateKey(state.dates[0]) + '&days=' + state.dates.length;
-    try{
-      const res = await fetch(url, { headers: authHeaders() });
-      const data = res.ok ? await res.json() : null;
-      if(data && typeof data === 'object' && !Array.isArray(data)) BUSY = data;
-    }catch(e){ /* сеть — сетка просто покажется свободной, сервер всё равно проверит */ }
+    const seq = ++busySeq;
+    if(!HALLS.length || !TENANT_ID || nightlyOpen() || !gridHall()){ BUSY = {}; return; }
+    const cols = gridColumns(), keys = cols.map(c => [avKey(c.hall.id, dateKey(c.date)), c.key]);
+    const url = avUrl(gridMode()==='halls'
+      ? 'date=' + dateKey(currentDate())
+      : 'hallId=' + encodeURIComponent(gridHall().id) + '&from=' + dateKey(state.dates[0]) + '&days=' + state.dates.length);
+    let data = null;
+    const req = avGet(url);
+    prefetchMonth();
+    try{ data = await req; }catch(e){ /* сеть — сетка просто покажется свободной, сервер всё равно проверит */ }
+    if(data) keys.forEach(([k, col]) => AV.set(k, data[col] || []));
+    else if(seq === busySeq && !knownBusy()) busyFailed = colsMemo;
+  }
+  let busyFailed = null;   // набор столбцов, для которого ответа не дождались
+  // Обзор площадки: занятость пространств на весь показанный месяц заранее —
+  // дни переключаются без ожидания. Больше шести пространств — не грузим разом.
+  const avMonths = new Set();
+  function prefetchMonth(){
+    const halls = hourlyHalls(), dates = state.dates.map(dateKey);
+    if(gridMode() !== 'halls' || halls.length > 6 || !dates.length) return;
+    halls.forEach(h => {
+      const id = avKey(h.id, dates[0]) + '|' + dates.length;
+      if(avMonths.has(id)) return;
+      avMonths.add(id);
+      const keys = dates.map(d => avKey(h.id, d));
+      avGet(avUrl('hallId=' + encodeURIComponent(h.id) + '&from=' + dates[0] + '&days=' + dates.length)).then(data => {
+        if(!data) throw 0;
+        // Уже известный день не трогаем: он мог прийти отдельным, более свежим ответом.
+        keys.forEach((k, i) => { if(!AV.has(k)) AV.set(k, data[dates[i]] || []); });
+        if(gridSectionEl.dataset.loading === 'true') renderGrid();
+      }).catch(() => avMonths.delete(id));
+    });
   }
 
   // free | busy | past | closed. slot — индекс по SLOT_MIN от полуночи.
@@ -5056,13 +5105,23 @@ var PF = (function(){
     const hasHalls = HALLS.length > 0;
     document.getElementById('dateSection').style.display = hasHalls ? '' : 'none';
     document.getElementById('dateRow').style.display = (hasHalls && gridMode()==='halls') ? '' : 'none';
+    keepChipVisible(document.getElementById('dateRow'));   // лента могла быть скрыта, пока рисовали дни
     if(!cols.length || end <= start){
+      gridSectionEl.dataset.loading = 'false';
       gridHeadEl.innerHTML = '';
       gridHeadWrap.style.display = 'none';
       gridEl.style.gridTemplateColumns = '';
       gridEl.innerHTML = '<div class="grid-empty">В этот день площадка не работает.</div>';
       return;
     }
+    // Занятость этого дня ещё едет: оставляем прежнюю сетку (нажатия закрыты), чтобы
+    // она сменилась один раз и сразу правильной.
+    const known = knownBusy();
+    const waiting = !known && busyFailed !== colsMemo;
+    gridSectionEl.dataset.loading = String(waiting);
+    if(waiting && gridMode() === 'halls' && gridEl.dataset.view === 'halls' && gridEl.querySelector('.grid-cell')) return;
+    BUSY = known || {};
+    gridEl.dataset.view = gridMode();
     gridHeadWrap.style.display = '';
     // Столбцов больше четырёх — ширина такая, чтобы в экран вошло ровно GRID_VISIBLE;
     // сетка при этом идёт до правого края экрана (data-more). Иначе делят ширину поровну.
@@ -5209,6 +5268,11 @@ var PF = (function(){
 
   function renderHallCards(){
     const box = document.getElementById('hallCards');
+    // Карточки от дня не зависят: пока в них ничего не поменялось, не
+    // пересоздаём — иначе фотографии мигают при каждом выборе дня.
+    const sig = JSON.stringify(HALLS.map(h => [h.id, h.name, h.photos && h.photos[0], hallRateLabel(h), h.capacity, h.areaM2])) + HALL_PROPS.areaM2;
+    if(box._sig === sig && box.childElementCount === HALLS.length){ markHallCardsEnd(); return; }
+    box._sig = sig;
     box.innerHTML = '';
     HALLS.forEach((h, i) => {
       const card = document.createElement('div');
@@ -7400,27 +7464,13 @@ var PF = (function(){
     });
   }
   function rsRenderDates(){
-    const row = document.getElementById('rsDateRow');
-    row.innerHTML = '';
-    let activeChip = null;
-    RS.dates.forEach((d)=>{
-      const key = dateKey(d);
-      const chip = document.createElement('div');
-      chip.className = 'date-chip';
-      chip.dataset.active = (key === RS.date).toString();
-      if(key === RS.date) activeChip = chip;
-      chip.innerHTML = `<div class="date-day">${DAY_NAMES[d.getDay()]}</div><div class="date-num">${d.getDate()}</div>`;
-      chip.addEventListener('click', ()=>{
-        if(key === RS.date) return;
-        haptic('light');
-        RS.date = key;
-        rsClearSel();
-        rsRenderDates();
-        rsRenderGrid();
-      });
-      row.appendChild(chip);
+    paintDateRow(document.getElementById('rsDateRow'), RS.dates, RS.date, (i, key)=>{
+      haptic('light');
+      RS.date = key;
+      rsClearSel();
+      rsRenderDates();
+      rsRenderGrid();
     });
-    scrollChipIntoView(row, activeChip);
   }
   function rsRenderGrid(){
     const wrap = document.getElementById('rsGrid');
@@ -8131,25 +8181,11 @@ var PF = (function(){
     });
   }
   function tsRenderDates(){
-    const row = document.getElementById('tsDateRow');
-    row.innerHTML = '';
-    let activeChip = null;
-    TS.dates.forEach((d)=>{
-      const key = dateKey(d);
-      const chip = document.createElement('div');
-      chip.className = 'date-chip';
-      chip.dataset.active = (key === TS.date).toString();
-      if(key === TS.date) activeChip = chip;
-      chip.innerHTML = `<div class="date-day">${DAY_NAMES[d.getDay()]}</div><div class="date-num">${d.getDate()}</div>`;
-      chip.addEventListener('click', ()=>{
-        if(key === TS.date) return;
-        haptic('light');
-        TS.date = key;
-        tsRenderDates();
-      });
-      row.appendChild(chip);
+    paintDateRow(document.getElementById('tsDateRow'), TS.dates, TS.date, (i, key)=>{
+      haptic('light');
+      TS.date = key;
+      tsRenderDates();
     });
-    scrollChipIntoView(row, activeChip);
   }
   // Фильтр типа — только то, что есть в выбранном городе (из справочника в 278
   // значений выбирать было бы нечего). Перестраивается при смене города.
