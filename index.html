@@ -2845,7 +2845,8 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .price-tiers{gap:8px;}
 .price-tiers span{padding:5px 9px;border:1px solid var(--line-strong);border-radius:6px;background:none;font-size:14px;}
 .price-tiers b{font-weight:500;}
-.feat-grid{gap:0 20px;margin-top:0;grid-template-columns:repeat(2,minmax(0,1fr));}
+/* max-content: пока высоту списка ведёт анимация, обычные (auto) строки сжимались бы до min-height и прыгали */
+.feat-grid{grid-auto-rows:max-content;gap:0 20px;margin-top:0;grid-template-columns:repeat(2,minmax(0,1fr));}
 .feat{align-items:center;min-height:52px;padding:10px 0;box-sizing:border-box;border-bottom:1px solid var(--line);font-size:16px;line-height:1.35;}
 .feat:last-child:nth-child(odd){grid-column:1 / -1;}
 .feat-label{min-width:0;overflow-wrap:break-word;}
