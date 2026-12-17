@@ -2634,10 +2634,9 @@ a.btn-primary{display:block;box-sizing:border-box;text-align:center;text-decorat
 .pmap-cluster{transform:translate(-50%,-50%);min-width:40px;height:40px;padding:0 10px;border-radius:999px;display:flex;align-items:center;justify-content:center;
   background:var(--accent,#0a72ef);color:var(--on-solid,#fff);font:700 15px/1 var(--f,sans-serif);cursor:pointer;
   box-shadow:0 0 0 4px rgba(10,114,239,.25),0 2px 8px rgba(0,0,0,.3);}
-/* Кнопку «Открыть в Картах», © и «Условия использования» не прячем: этого требуют условия Яндекса
-   (yandex.ru/dev/commercial/doc/ru, п. 3), даже на платном тарифе. */
-.ymaps3--controls_bottom.ymaps3--controls_left{bottom:30px;}   /* на узком экране кнопка ложилась на © */
-.ymaps3--controls_bottom.ymaps3--controls_left .ymaps3--control-button{color:#000;}   /* фон у неё всегда белый */
+/* «Открыть Яндекс Карты» скрыта по решению владельца (2026-12-17). Условия Яндекса требуют её показывать
+   (yandex.ru/dev/commercial/doc/ru, п. 3): придёт претензия — убрать эту строку. © и логотип не трогаем. */
+.ymaps3--controls_bottom.ymaps3--controls_left{display:none!important;}
 .ymaps3--controls_right .ymaps3--control__background,.ymaps3--controls_right .ymaps3--control-button{background-color:var(--raised,#fff);color:var(--text,#000);}
 .ymaps3--controls_right .ymaps3--control__background{border-radius:10px;box-shadow:0 0 0 1px var(--line-strong,#ccc);}
 :root[data-theme="dark"] .ymaps3--controls_right .ymaps3--control-button>*{filter:invert(1) brightness(1.3);}   /* «+» и «−» — тёмная картинка */
@@ -2778,7 +2777,7 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .cat-price{margin:0;font:400 14px/1.3 var(--f-mono);white-space:nowrap;}
 .cat-sub,.cat-blurb{margin:0;font-size:13px;line-height:1.4;}
 .catalog-map-fab{min-height:48px;padding:0 24px;border-radius:var(--r-ctl);background:var(--accent);color:var(--on-accent);font:500 14px/1.2 var(--f);box-shadow:0 0 0 4px var(--bg);}
-.catalog-map:not([hidden]) ~ .catalog-map-fab{bottom:calc(84px + env(safe-area-inset-bottom, 0px));}   /* не закрываем подписи Яндекса */
+.catalog-map:not([hidden]) ~ .catalog-map-fab{bottom:calc(48px + env(safe-area-inset-bottom, 0px));}   /* не закрываем подписи Яндекса */
 .map-pin{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line-strong);background:var(--raised);color:var(--text);font:500 13px/1 var(--f-mono);box-shadow:none;}
 .map-pin:hover{box-shadow:none;border-color:var(--accent);}
 .pmap-pin.as-dot{min-height:0;border:0;box-shadow:0 0 0 2px var(--raised);}
