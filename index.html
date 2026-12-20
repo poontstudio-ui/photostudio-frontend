@@ -2219,6 +2219,8 @@ img.img-broken{visibility:hidden;background:var(--surface-2);}
   pointer-events:none;
 }
 .grid-empty{color:var(--text-2);font-size:var(--fs-sm);padding:22px 4px;}
+.grid-failed{grid-column:1/-1;white-space:normal;}
+.grid-retry{display:block;margin-top:10px;padding:8px 14px;border:1px solid var(--line-strong);border-radius:10px;background:transparent;color:inherit;font:inherit;cursor:pointer;}
 .timeline-legend{
   display:flex;
   gap:16px;
@@ -3928,29 +3930,6 @@ var PF = (function(){
     || parseStudioParam(tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param)
     || null);
 
-  // Встраивание в кабинет владельца (?embed=admin, см. «+ Бронь» в
-  // studio.html): здесь нет ни Telegram initData, ни его сессии — только
-  // публичная страница мини-аппа в iframe. Создание брони поэтому уходит не
-  // на сервер напрямую, а сообщением родительскому окну — у него уже есть
-  // авторизованная сессия владельца, и именно оно вызывает
-  // POST /admin/bookings. Весь остальной код (карточки залов, сетка,
-  // выбор времени, экран успеха) не в курсе разницы — подменяется только
-  // сама отправка внутри api().
-  const EMBED_ADMIN = params.get('embed') === 'admin';
-  function postBookingViaParent(body){
-    return new Promise((resolve, reject) => {
-      const id = 'b' + Math.random().toString(36).slice(2);
-      function onMessage(e){
-        if(!e.data || e.data.type !== 'poont-admin-booking-result' || e.data.id !== id) return;
-        window.removeEventListener('message', onMessage);
-        if(e.data.ok) resolve(e.data.booking);
-        else reject(new Error(e.data.error || 'Не удалось создать бронь'));
-      }
-      window.addEventListener('message', onMessage);
-      window.parent.postMessage({ type: 'poont-admin-create-booking', id, body }, '*');
-    });
-  }
-
   // Телефонная сессия (план «Телефон вместо Telegram», Ф1) — тот же Bearer-
   // токен, что кабинет получает от Login Widget, только выданный по коду из
   // /api/verify/check. Хранится на устройстве — код спрашиваем только при
@@ -3972,9 +3951,6 @@ var PF = (function(){
   // tenantId по умолчанию — текущая студия; передаётся явно для операций над
   // бронью другой студии (отмена из общего списка «Мои брони»).
   async function api(method, path, body, tenantId){
-    if(EMBED_ADMIN && method === 'POST' && path === '/bookings'){
-      return postBookingViaParent(body);
-    }
     const res = await fetch(API_BASE + '/api/t/' + (tenantId || TENANT_ID) + path, {
       method,
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
@@ -4943,7 +4919,7 @@ var PF = (function(){
     let data = null;
     const req = avGet(url);
     prefetchMonth();
-    try{ data = await req; }catch(e){ /* сеть — сетка просто покажется свободной, сервер всё равно проверит */ }
+    try{ data = await req; }catch(e){ /* сеть — ниже покажем «не удалось загрузить» */ }
     if(data) keys.forEach(([k, col]) => AV.set(k, data[col] || []));
     else if(seq === busySeq && !knownBusy()) busyFailed = colsMemo;
   }
@@ -5118,6 +5094,20 @@ var PF = (function(){
     // Занятость этого дня ещё едет: оставляем прежнюю сетку (нажатия закрыты), чтобы
     // она сменилась один раз и сразу правильной.
     const known = knownBusy();
+    // Занятость не загрузилась — не рисуем сетку свободной: незнание не значит «свободно».
+    // Выбор снят, пока занятость не придёт, отправить бронь нельзя.
+    if(!known && busyFailed === colsMemo){
+      gridSectionEl.dataset.loading = 'false';
+      gridHeadEl.innerHTML = '';
+      gridHeadWrap.style.display = 'none';
+      gridEl.style.gridTemplateColumns = '';
+      gridEl.style.gridTemplateRows = '';
+      gridEl.dataset.view = '';
+      if(hasSelection()) clearSelection();
+      gridEl.innerHTML = '<div class="grid-empty grid-failed">Не удалось загрузить занятое время.'
+        + '<button type="button" class="grid-retry" data-busy-retry>Повторить</button></div>';
+      return;
+    }
     const waiting = !known && busyFailed !== colsMemo;
     gridSectionEl.dataset.loading = String(waiting);
     if(waiting && gridMode() === 'halls' && gridEl.dataset.view === 'halls' && gridEl.querySelector('.grid-cell')) return;
@@ -5258,6 +5248,12 @@ var PF = (function(){
   window.addEventListener('pointercancel', gridLetGo);
   setInterval(tickPast, 20000);
   document.addEventListener('visibilitychange', tickPast);
+
+  gridEl.addEventListener('click', (e) => {
+    if(!e.target.closest || !e.target.closest('[data-busy-retry]')) return;
+    busyFailed = null;
+    refreshGrid();
+  });
 
   async function refreshGrid(){
     await fetchBusy();
@@ -7521,6 +7517,15 @@ var PF = (function(){
   }
   function rsRenderGrid(){
     const wrap = document.getElementById('rsGrid');
+    if(RS.busyFailed){
+      rsClearSel();
+      wrap.style.gridTemplateColumns = '';
+      wrap.style.gridTemplateRows = '';
+      wrap.innerHTML = '<div class="grid-empty grid-failed">Не удалось загрузить занятое время.'
+        + '<button type="button" class="grid-retry" data-rs-busy-retry>Повторить</button></div>';
+      rsRenderSum();
+      return;
+    }
     const { start, end } = rsSlotRange();
     if(end <= start){
       wrap.innerHTML = '<div class="grid-empty">В этот день площадка не работает.</div>';
@@ -7618,6 +7623,11 @@ var PF = (function(){
   // Сетка переноса — как основная: тап ставит начало, блок тянется за ручку и
   // перетаскивается целиком; тап по недоступному времени ничего не меняет.
   const rsGridEl = document.getElementById('rsGrid');
+  rsGridEl.addEventListener('click', (e) => {
+    if(!e.target.closest || !e.target.closest('[data-rs-busy-retry]')) return;
+    rsGridEl.innerHTML = '<div class="rs-loading">Загружаем свободное время…</div>';
+    rsLoadBusy().then(rsRenderGrid);
+  });
   const RG = PGrid.create({
     el: rsGridEl, cls: 'grid', hourSel: '.grid-hour', hourPx: 42, oneCol: true,
     slotMin: () => RS.step,
@@ -7654,8 +7664,10 @@ var PF = (function(){
           list[ownDate] = list[ownDate].filter(b => !(b.start >= own.start && b.end <= own.end));
         }
         RS.busy = list;
+        RS.busyFailed = false;
       })
-      .catch(()=>{ RS.busy = {}; });
+      // Не загрузилось — не «всё свободно»: сетка покажет ошибку и кнопку повтора.
+      .catch(()=>{ RS.busy = {}; RS.busyFailed = true; });
   }
 
   async function openReschedule(booking){
