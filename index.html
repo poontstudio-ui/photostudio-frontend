@@ -3291,6 +3291,7 @@ input[type="checkbox"]{accent-color:var(--accent);}
 
     <div class="section grid-section" id="gridSection">
       <div class="repeat-hint" id="repeatHint" hidden></div>
+      <div class="repeat-hint" id="pastHint" role="status" hidden>Выбранное время уже прошло. Выберите другое.</div>
       <div class="grid-hint" id="gridHint" hidden>Нажмите время начала. Потяните нижний край, чтобы изменить длительность, или перетащите бронь целиком.</div>
       <div class="grid-head-wrap" id="gridHeadWrap">
         <div class="grid" id="gridHead"></div>
@@ -5000,7 +5001,7 @@ var PF = (function(){
     // Узкий столбец: начало сверху, конец второй строкой — если блок достаточно высокий.
     label: (s, a, b, spr) => minutesToLabel(s.start * SLOT_MIN) + ((b - a) * 42 / spr >= 46 ? '<br>' + minutesToLabel(s.end * SLOT_MIN) : ''),
     afterSet: syncStateFromSel,
-    onChange(kind){ if(kind === 'tap') gridHintSeen(); renderPeople(); renderSummary(); },
+    onChange(kind){ if(kind === 'tap') gridHintSeen(); hidePastHint(); renderPeople(); renderSummary(); },
     clearOnMiss: true,          // тап мимо клеток (подписи часов, промежутки) снимает выбор
     onDragEnd: gridHintSeen,
     tip: { scroller: () => gridScrollEl },
@@ -5011,7 +5012,7 @@ var PF = (function(){
     haptic,
   });
   const sel = G.sel;   // { key, start, end, want } — end не включается
-  function clearSelection(){ G.clear(); }
+  function clearSelection(){ G.clear(); hidePastHint(); }
   function hasSelection(){ return G.has(); }
   // Ставит выделение, если весь отрезок свободен. Возвращает успех.
   function setSel(colKey, a, b){ return G.set(colKey, a, b); }
@@ -5223,6 +5224,40 @@ var PF = (function(){
     const over = el.getBoundingClientRect().right - (gridScrollEl.getBoundingClientRect().right - blur);
     if(over > 4) gridScrollEl.scrollBy({ left:over + 3, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }));
+
+  // ---- Прошедшее время сдвигается само ----
+  // Штриховка «прошло» считается при отрисовке. Пока страница открыта, раз в
+  // 20 секунд смотрим, не ушёл ли в прошлое очередной шаг студии (15/30/60 мин),
+  // и только тогда перерисовываем — без запросов к серверу. Пока палец на сетке
+  // (тап, перенос, растягивание), ждём, пока его отпустят. Выбранное время,
+  // ставшее прошлым, снимаем и говорим об этом над сеткой.
+  function pastStep(){ const n = studioWallClock(); return n.date + '/' + Math.floor(n.minutes / SLOT_MIN); }
+  let pastSeen = pastStep(), pastWait = false, gridTouched = false;
+  function hidePastHint(){ const h = document.getElementById('pastHint'); if(h) h.hidden = true; }
+  function tickPast(){
+    if(document.hidden) return;
+    const step = pastStep();
+    if(step === pastSeen) return;
+    if(gridTouched || gridEl.dataset.dragging === 'true'){ pastWait = true; return; }
+    pastSeen = step; pastWait = false;
+    if(!HALLS.length || gridSectionEl.style.display === 'none' || !gridEl.querySelector('.grid-cell')) return;
+    let dropped = false;
+    if(hasSelection()){
+      const col = colByKey(sel.key);
+      if(col && !G.spanFree(sel.key, sel.start, sel.end)){ clearSelection(); dropped = true; }
+    }
+    renderGrid();
+    if(dropped){
+      const h = document.getElementById('pastHint'); if(h) h.hidden = false;
+      renderPeople(); renderSummary();
+    }
+  }
+  gridEl.addEventListener('pointerdown', () => { gridTouched = true; });
+  const gridLetGo = () => { if(!gridTouched) return; gridTouched = false; if(pastWait) setTimeout(tickPast, 0); };
+  window.addEventListener('pointerup', gridLetGo);
+  window.addEventListener('pointercancel', gridLetGo);
+  setInterval(tickPast, 20000);
+  document.addEventListener('visibilitychange', tickPast);
 
   async function refreshGrid(){
     await fetchBusy();
