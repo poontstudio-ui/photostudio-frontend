@@ -7147,6 +7147,7 @@ var PF = (function(){
   const cancelPanel=document.getElementById('cancelPanel');
   let pendingCancelId=null;
   let pendingCancelTenant=null;
+  let pendingCancelVersion=null;
   let bookingsOrigin='studio';   // откуда открыли: 'studio' | 'catalog'
 
   const BK_ST = { pending:'Ожидает', confirmed:'Активна', completed:'Завершена',
@@ -7740,13 +7741,15 @@ var PF = (function(){
     btn.disabled=true; btn.textContent='Переносим…';
     try{
       const res = await api('POST', '/bookings/'+pendingRescheduleId+'/reschedule',
-        { date, start, end }, pendingRescheduleTenant);
+        // version — какую бронь видел экран: если её уже изменили, сервер ответит 409.
+        { date, start, end, version: RS.booking && RS.booking.version }, pendingRescheduleTenant);
       haptic('medium');
       closeReschedule();
       if(bookingsView.dataset.visible==='true') renderBookings();
         refreshGrid();
     }catch(e){
       err.textContent = e.message || 'Не удалось перенести';
+      if(bookingsView.dataset.visible==='true') renderBookings();
       // Время могли занять, пока панель была открыта — перечитываем занятость.
       await rsLoadBusy();
       rsRenderGrid();
@@ -7758,6 +7761,7 @@ var PF = (function(){
 
   async function openCancelConfirm(booking){
     pendingCancelId=booking.id;
+    pendingCancelVersion=booking.version;
     pendingCancelTenant=booking.studioId || null;
     const when = `<b>${esc(dateLabelFromISO(booking.date))}, ${minutesToLabel(booking.start)}–${minutesToLabel(booking.end)}</b>`;
     const box = document.getElementById('cancelPanelText');
@@ -7793,7 +7797,7 @@ var PF = (function(){
     const btn=document.getElementById('cancelConfirmBtn');
     btn.disabled=true;
     try{
-      await api('POST', '/bookings/'+id+'/cancel', null, tenant);
+      await api('POST', '/bookings/'+id+'/cancel', { version: pendingCancelVersion }, tenant);
       haptic('medium');
     } catch(e){
       // Раньше ошибка молча терялась: окно закрывалось, а бронь оставалась как была.
