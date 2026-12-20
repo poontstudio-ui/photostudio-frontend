@@ -2950,10 +2950,10 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .grid-sel[data-short="true"] .grid-sel-handle::before{background:var(--accent);}
 .drag-tip{background:var(--raised);color:var(--text);border-color:var(--accent);font-weight:500;box-shadow:none;}
 .grid-empty{padding:20px 0;font-size:16px;}
-/* Столбцов больше, чем помещается: видно четыре, четвёртый — под размытием до самого
+/* Столбцов больше трёх: видно три целиком и край четвёртого — под размытием до самого
    края экрана. Докрутили до конца — размытие гаснет (data-end). */
 .grid-section[data-more="true"] :is(.grid-head-wrap,.grid-fade){margin-right:-20px;}
-.grid-section[data-more="true"] :is(.grid-head-wrap,.grid-fade)::after{width:var(--grid-col,80px);opacity:1;
+.grid-section[data-more="true"] :is(.grid-head-wrap,.grid-fade)::after{width:var(--grid-peek,36px);opacity:1;
   background:linear-gradient(to right,transparent,color-mix(in srgb,var(--bg) 50%,transparent));
   -webkit-backdrop-filter:blur(2.5px);backdrop-filter:blur(2.5px);
   -webkit-mask-image:linear-gradient(to right,transparent,#000 35%);mask-image:linear-gradient(to right,transparent,#000 35%);}
@@ -4611,7 +4611,7 @@ var PF = (function(){
     return (hi > lo ? 'от ' : '') + lo + ' ' + CUR + '/ч';
   }
   const DAY_NAMES = ['ВС','ПН','ВТ','СР','ЧТ','ПТ','СБ'];
-  const GRID_VISIBLE = 4, GRID_CLEAR = 3, GRID_HOUR_W = 44;   // видно 4 столбца, четвёртый — под размытием: намёк, что дальше есть ещё
+  const GRID_VISIBLE = 3.4, GRID_CLEAR = 3, GRID_HOUR_W = 44;   // видно 3 столбца целиком, край четвёртого — под размытием: намёк, что дальше есть ещё
   const GRID_DAYS = 7;               // дней, помещающихся в экран без прокрутки (режим одного пространства)
   const DURATION_MAX_MIN = 8 * 60;   // максимум брони
   function maxSlots(){ return DURATION_MAX_MIN / SLOT_MIN; }
@@ -5123,13 +5123,16 @@ var PF = (function(){
     BUSY = known || {};
     gridEl.dataset.view = gridMode();
     gridHeadWrap.style.display = '';
-    // Столбцов больше четырёх — ширина такая, чтобы в экран вошло ровно GRID_VISIBLE;
-    // сетка при этом идёт до правого края экрана (data-more). Иначе делят ширину поровну.
-    const more = cols.length > GRID_VISIBLE;
+    // Столбцов больше трёх — ширина такая, чтобы в экран вошло ровно GRID_VISIBLE:
+    // три целиком и четвёртый под размытием, остальные — прокруткой вбок; сетка
+    // при этом идёт до правого края экрана (data-more). Три и меньше делят ширину поровну.
+    const more = cols.length > GRID_CLEAR;
     gridSectionEl.dataset.more = String(more);
     const avail = gridScrollEl.clientWidth;
     const colW = avail ? Math.max(60, Math.floor((avail - GRID_HOUR_W) / GRID_VISIBLE)) : 78;
     gridSectionEl.style.setProperty('--grid-col', colW + 'px');
+    // Размытие — ровно на выглядывающий край четвёртого столбца.
+    gridSectionEl.style.setProperty('--grid-peek', Math.max(24, avail ? avail - GRID_HOUR_W - GRID_CLEAR * colW : 36) + 'px');
     const tpl = more
       ? `${GRID_HOUR_W}px repeat(${cols.length}, ${colW}px)`
       : `${GRID_HOUR_W}px repeat(${cols.length}, minmax(0, 1fr))`;
@@ -5211,7 +5214,7 @@ var PF = (function(){
   }
   // Сколько справа закрыто размытием: столбец, пока сетку не докрутили до конца.
   function gridBlurW(){
-    return gridSectionEl.dataset.more === 'true' && gridFadeEl.dataset.end !== 'true' ? parseFloat(gridSectionEl.style.getPropertyValue('--grid-col')) || 0 : 0;
+    return gridSectionEl.dataset.more === 'true' && gridFadeEl.dataset.end !== 'true' ? parseFloat(gridSectionEl.style.getPropertyValue('--grid-peek')) || 0 : 0;
   }
   // Время выбрали в столбце под размытием — подвигаем сетку, чтобы он стал ясным.
   gridEl.addEventListener('click', () => requestAnimationFrame(() => {
