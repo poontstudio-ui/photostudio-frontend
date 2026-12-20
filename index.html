@@ -7201,7 +7201,15 @@ var PF = (function(){
       rep.addEventListener('click', ()=>repeatBooking(b));
       row.appendChild(rep);
     }
-    if(BK_CANCELABLE.has(b.status)){
+    // Начавшуюся бронь клиент не отменяет и не переносит — сервер ответит 409 с тем же
+    // текстом. Время — в поясе площадки (studioTz из «Моих броней»).
+    const started = BK_CANCELABLE.has(b.status) && hoursUntilIn(b.studioTz || 'Europe/Minsk', b.date, b.start) <= 0;
+    if(started){
+      const note=document.createElement('div');
+      note.className='booking-meta';
+      note.textContent='Бронь уже началась. Если планы изменились, напишите площадке.';
+      card.appendChild(note);
+    } else if(BK_CANCELABLE.has(b.status)){
       const rs=document.createElement('button');
       rs.className='booking-move-btn';
       rs.textContent='Перенести';
