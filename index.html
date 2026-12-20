@@ -2844,31 +2844,6 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .hall-card-name .hall-card-name-text{flex:0 1 auto;}
 .hall-card-name .hall-card-rate{margin:0;font:400 13px/1.3 var(--f-mono);white-space:nowrap;}
 .hall-card-sub{margin-top:6px;}
-/* Пространства на экране площадки — сеткой по три в ряд. Если их больше трёх,
-   лента листается вбок, а край четвёртого выглядывает справа под размытием. */
-.hall-strip{position:relative;--hc-gap:10px;--hc-peek:44px;}
-.hall-cards{gap:var(--hc-gap);}
-.hall-card{flex:0 0 calc((100% - 2 * var(--hc-gap)) / 3);width:calc((100% - 2 * var(--hc-gap)) / 3);min-width:0;}
-.hall-card:first-child:nth-last-child(2),.hall-card:first-child:nth-last-child(2) ~ .hall-card{flex-basis:calc((100% - var(--hc-gap)) / 2);width:calc((100% - var(--hc-gap)) / 2);}
-.hall-card:only-child{flex-basis:100%;width:100%;}
-.hall-cards:has(> .hall-card:nth-child(4)) > .hall-card{flex-basis:calc((100% + 20px - var(--hc-peek) - 3 * var(--hc-gap)) / 3);width:calc((100% + 20px - var(--hc-peek) - 3 * var(--hc-gap)) / 3);}
-.hall-card-photo,.hall-card:only-child .hall-card-photo{aspect-ratio:1/1;}
-.hall-card:only-child .hall-card-photo{aspect-ratio:350/220;}
-.hall-card:first-child:nth-last-child(2) .hall-card-photo,.hall-card:first-child:nth-last-child(2) ~ .hall-card .hall-card-photo{aspect-ratio:4/3;}
-.hall-card-body{padding-top:8px;}
-.hall-card-name{display:block;font-size:14px;line-height:1.3;}
-.hall-card-name .hall-card-name-text{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
-.hall-card-name .hall-card-rate{display:block;margin-top:3px;font-size:12px;color:var(--text-2);}
-.hall-card-sub{margin-top:2px;font-size:12px;}
-.hall-card-placeholder-label{font-size:11px;padding:0 8px;text-align:center;}
-.hall-card:only-child .hall-card-name{display:flex;}
-.hall-card:only-child .hall-card-name .hall-card-rate{margin:0 0 0 auto;font-size:13px;}
-/* размытие поверх выглядывающей карточки; у конца ленты исчезает */
-.hall-strip::after{content:'';position:absolute;top:0;bottom:0;right:-20px;width:calc(var(--hc-peek) + 14px);pointer-events:none;
-  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
-  -webkit-mask-image:linear-gradient(to right,transparent,#000 40%);mask-image:linear-gradient(to right,transparent,#000 40%);
-  opacity:0;transition:opacity .2s;}
-.hall-strip:has(> .hall-cards[data-more="true"])::after{opacity:1;}
 #dateSection{padding-top:48px;}
 .main-view[data-hall="true"] :is(#dateSection,#nightlySection,#studioMapWrap){padding-top:56px;}
 .main-view[data-hall="true"] .month-chip{font-size:16px;}
@@ -3277,7 +3252,7 @@ input[type="checkbox"]{accent-color:var(--accent);}
 
     <div class="section" id="hallCardsSection">
       <div class="section-label">Пространства</div>
-      <div class="hall-strip"><div class="hall-cards" id="hallCards"></div></div>
+      <div class="hall-cards" id="hallCards"></div>
     </div>
 
     <div class="section" id="hallInfoSection" style="display:none">
