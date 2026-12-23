@@ -19,7 +19,9 @@
    и кабинета вставляется скриптом _dev/inject_extras_picker.py — правьте здесь, не в страницах.
    До 4 позиций — список прямо в форме; от 5 — выбранное и строка «Выбрать допы», которая
    открывает отдельный экран с типами; от 10 — ещё и поиск.
-   get() -> { list, qty(e), cap(e), known, set(id, n), money(n), sum(e, n), total, sub, side, onOpen, onClose } */
+   get() -> { list, qty(e), cap(e), known, set(id, n), money(n), sum(e, n), total, sub, side, onOpen, onClose, text(e, n) }
+   text задан — доп начинается чекбоксом, а после нажатия на его месте счётчик от 1: на нуле
+   он снова чекбокс. text(e, n) — подпись в счётчике («2 шт.», «2 ч»). */
 var EP = (function(){
   var INLINE = 4, SEARCH = 10, TYPES = { furniture:'Мебель', equipment:'Оборудование' };
   var PER = { hour:'за час', night:'за ночь', flat:'за бронь' };
@@ -43,7 +45,11 @@ var EP = (function(){
   function row(o, e, q){
     var cap = o.cap(e), k = Math.min(o.qty(e), Math.max(cap, 0)), id = esc(e.id), name = mark(e.name, q), price = esc(o.money(e.price)) + ' ' + (PER[e.unit] || PER.flat);
     if(cap <= 0) return '<label class="ep-r dis"><span class="ep-t">' + name + '<small>Занят в это время</small></span><input class="ep-c" type="checkbox" disabled></label>';
-    if((e.stock != null ? e.stock : (e.maxQty || 1)) <= 1) return '<label class="ep-r"><span class="ep-t">' + name + '<small>' + price + '</small></span><input class="ep-c" type="checkbox" data-ep="' + id + '"' + (k ? ' checked' : '') + '></label>';
+    var all = e.stock != null ? e.stock : (e.maxQty || 1);
+    if(o.text && k > 0 && cap > 1) return '<div class="ep-r"><span class="ep-t">' + name + '<small>' + price + ', всего ' + esc(o.money(o.sum(e, k))) + '</small></span><span class="ep-q">' +
+      '<button type="button" data-ep="' + id + '" data-d="-1" aria-label="Меньше: ' + esc(e.name) + '">−</button><b class="ep-n">' + esc(o.text(e, k)) + '</b>' +
+      '<button type="button" data-ep="' + id + '" data-d="1" aria-label="Больше: ' + esc(e.name) + '"' + (k >= cap ? ' disabled' : '') + '>+</button></span></div>';
+    if(o.text || all <= 1) return '<label class="ep-r"><span class="ep-t">' + name + '<small>' + price + (all > 1 ? ' · ' + (e.stock != null && o.known ? 'свободно ' : 'до ') + cap + ' шт.' : '') + '</small></span><input class="ep-c" type="checkbox" data-ep="' + id + '"' + (k ? ' checked' : '') + '></label>';
     return '<div class="ep-r"><span class="ep-t">' + name + '<small>' + price + ' · ' + (e.stock != null && o.known ? 'свободно ' : 'до ') + cap + ' шт.</small></span><span class="ep-q">' +
       '<button type="button" data-ep="' + id + '" data-d="-1" aria-label="Меньше: ' + esc(e.name) + '"' + (k <= 0 ? ' disabled' : '') + '>−</button><b>' + k + '</b>' +
       '<button type="button" data-ep="' + id + '" data-d="1" aria-label="Больше: ' + esc(e.name) + '"' + (k >= cap ? ' disabled' : '') + '>+</button></span></div>';
@@ -55,6 +61,7 @@ var EP = (function(){
     if(o.list.length <= INLINE) return '<div class="ep-list">' + o.list.map(function(e){ return row(o, e); }).join('') + '</div>';
     var got = picked(o);
     return '<div class="ep-list">' + got.map(function(e){
+      if(o.text) return row(o, e);
       var k = Math.min(o.qty(e), o.cap(e));
       return '<div class="ep-r"><span class="ep-t">' + esc(e.name) + (k > 1 ? ' × ' + k : '') + '<small>' + esc(o.money(o.sum(e, k))) + '</small></span><button class="ep-x" type="button" data-epdel="' + esc(e.id) + '" aria-label="Убрать: ' + esc(e.name) + '">✕</button></div>';
     }).join('') + '<button class="ep-r ep-more" type="button" data-epopen><span class="ep-t">' + (got.length ? 'Изменить выбор' : 'Выбрать допы') + '<small>' + plural(o.list.length) + '</small></span>' + NEXT + '</button></div>';
@@ -63,7 +70,8 @@ var EP = (function(){
   function keep(box, draw){
     var a = document.activeElement, d = a && box.contains(a) && a.dataset, sel = !d ? '' : d.ep ? '[data-ep="' + CSS.escape(d.ep) + '"]' + (d.d ? '[data-d="' + d.d + '"]' : '') : 'epopen' in d || d.epdel ? '[data-epopen]' : d.epfold != null ? '[data-epfold="' + CSS.escape(d.epfold) + '"]' : '';
     draw();
-    var el = sel && box.querySelector(sel); if(el) el.focus({ preventScroll:true });
+    // Чекбокс и счётчик сменяют друг друга: той же кнопки может уже не быть.
+    var el = sel && (box.querySelector(sel) || (d.ep && box.querySelector('[data-ep="' + CSS.escape(d.ep) + '"]'))); if(el) el.focus({ preventScroll:true });
   }
   function act(get, t){
     var o = get(), id = t.dataset.ep || t.dataset.epdel, e = o.list.find(function(x){ return String(x.id) === id; }); if(!e) return;
@@ -3045,6 +3053,15 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .ps-ex-t{margin:26px 0 10px;font:500 15px/1.3 var(--f);color:var(--text);}
 #psPack{margin-top:10px;}
 .offer-note{margin-top:12px;font-size:12px;}
+.offer-note button{margin:-12px 0;padding:12px 0;border:0;background:none;font:inherit;color:var(--text);text-decoration:underline;text-underline-offset:3px;cursor:pointer;}
+.terms{position:fixed;inset:0;z-index:400;display:flex;align-items:flex-end;justify-content:center;background:var(--scrim);animation:ep-fade .18s ease;}
+.terms[hidden]{display:none;}
+.terms-box{width:100%;max-width:430px;max-height:92vh;overflow-y:auto;overscroll-behavior:contain;padding:24px 20px calc(24px + env(safe-area-inset-bottom));border-radius:16px 16px 0 0;background:var(--raised);animation:ep-up .22s cubic-bezier(.32,.72,0,1);}
+.terms-box .panel-title{margin-bottom:12px;font-size:20px;line-height:1.2;}
+.terms-list{margin-bottom:20px;border-top:1px solid var(--line);font-size:14px;line-height:1.5;color:var(--text-2);}
+.terms-list div{padding:14px 0;border-bottom:1px solid var(--line);}
+.terms-list b{display:block;margin-bottom:2px;font-weight:500;color:var(--text);}
+@media (prefers-reduced-motion:reduce){.terms,.terms-box{animation:none;}}
 .auth-title{text-align:left;}
 .auth-sub,.profile-who,.cancel-panel-text,#verifyHint,#botLoginHint{margin:-4px 0 24px;font-size:14px;line-height:1.55;text-align:left;}
 .cancel-panel-text b{font-weight:500;}
@@ -3175,6 +3192,7 @@ a.btn-primary.call-go{gap:10px;}
 .ep-x{font-size:14px;color:var(--text-2);}
 .ep-q button:disabled{opacity:.35;cursor:default;}
 .ep-q b{min-width:20px;text-align:center;font:500 15px/1 var(--f-mono);}
+.ep-q .ep-n{min-width:48px;font-size:14px;white-space:nowrap;}
 .ep-list .ep-more{font-weight:500;} .ep-more small{font-weight:400;}
 .ep-r > svg{flex:none;width:16px;height:16px;margin:0 14px;fill:none;stroke:var(--text-2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;}
 .ep-list .ep-fold{color:var(--text-2);} .ep-fold[aria-expanded="true"] svg{transform:rotate(180deg);}
@@ -3445,8 +3463,6 @@ a.btn-primary.call-go{gap:10px;}
     <div id="psExtras" hidden></div>
     <div class="panel-summary-row panel-summary-total"><span class="ps-label">Сумма</span><span class="ps-value" id="psPrice"></span></div>
     <div class="panel-summary-hint" id="psBreak" hidden></div>
-    <div class="panel-summary-hint" id="psPolicy" hidden></div>
-    <div class="panel-summary-hint" id="psPay">Оплата — напрямую площадке. Платформа платежи не принимает.</div>
   </div>
   <div class="field">
     <label for="nameInput">Имя</label>
@@ -3461,9 +3477,18 @@ a.btn-primary.call-go{gap:10px;}
     <textarea id="noteInput" maxlength="300" placeholder="Например: своя аппаратура, состав 4 человека"></textarea>
   </div>
   <button class="btn-primary" id="confirmBtn" disabled>Подтвердить бронь</button>
-  <div class="offer-note">Отправляя форму, вы соглашаетесь с офертой.</div>
+  <div class="offer-note">Отправляя форму, вы соглашаетесь с <button type="button" id="termsBtn" aria-haspopup="dialog">условиями брони</button>.</div>
   <div class="save-note" id="confirmError" style="color:var(--red)"></div>
   <button class="btn-ghost" id="cancelBtn">Назад</button>
+</div>
+
+<!-- Условия брони по ссылке из подтверждения: поверх шторки, она остаётся открытой. -->
+<div class="terms" id="terms" hidden>
+  <div class="terms-box" role="dialog" aria-modal="true" aria-labelledby="termsTitle">
+    <div class="panel-title" id="termsTitle">Условия брони</div>
+    <div class="terms-list" id="termsList"></div>
+    <button class="btn-primary" id="termsCloseBtn" type="button">Понятно</button>
+  </div>
 </div>
 
 <!-- Вне Telegram бронь подтверждается кодом на телефон (план «Телефон
@@ -4554,15 +4579,16 @@ var PF = (function(){
     api('GET', '/extras-free?' + key).then(m => { if(EX_FREE.key === key){ EX_FREE.map = m; done(); } }, () => {});
   }
   function exForHall(e, hall){ return !Array.isArray(e.hallIds) || !e.hallIds.length || !!(hall && e.hallIds.indexOf(hall.id) >= 0); }
-  // Сколько штук можно взять сейчас: 0 — всё разобрано на это время.
+  // Сколько штук бывает всего и сколько можно взять сейчас: 0 — всё разобрано на это время.
+  function exAll(e){ return e.stock != null ? e.stock : (e.maxQty || 1); }
   function exCap(e){
-    const all = e.stock != null ? e.stock : (e.maxQty || 1), free = EX_FREE.map && EX_FREE.map[e.id];
+    const all = exAll(e), free = EX_FREE.map && EX_FREE.map[e.id];
     return free == null ? all : Math.min(all, free);
   }
   // Общее для модуля выбора EP (список в форме и отдельный экран). bag — где хранится
   // выбор (id -> штук), after — что перерисовать.
   function exOpts(list, bag, after, more){
-    return Object.assign({ list, known:!!EX_FREE.map, cap:exCap, money:ntMoney,
+    return Object.assign({ list, known:!!EX_FREE.map, cap:exCap, money:ntMoney, text:(e, n) => n + ' шт.',
       qty:e => bag[e.id] || 0, set:(id, n) => { bag[id] = n; haptic('light'); after(); },
       onOpen:lockScroll, onClose:() => { if(overlay.dataset.open !== 'true' && !catalogMapShown) unlockScroll(); } }, more);
   }
@@ -4571,19 +4597,29 @@ var PF = (function(){
     const hall = currentHall();
     return (EQUIPMENT || []).filter(e => e.active !== false && e.unit !== 'night' && exForHall(e, hall));
   }
+  function exHours(){ return state.packageHours != null ? state.packageHours : state.durationHours; }
+  // Доп «за час» в одном экземпляре: счётчик выбирает часы, последний шаг — вся бронь
+  // (1, 2, 2,5 ч). Штук несколько — считаем штуки, а часы — по длине брони.
+  function exByHours(e){ return e.unit === 'hour' && exAll(e) === 1; }
+  function hourExCap(e){ const c = exCap(e); return c > 0 && exByHours(e) ? Math.ceil(exHours()) : c; }
+  // [{ e, qty, hours? }]; hours — только когда доп взят не на всю бронь (как на сервере).
   function pickedExtras(){
-    const known = EX_FREE.key === exHourKey();
-    return hourExtras().map(e => ({ e, qty: Math.min(state.extras[e.id] || 0, known ? exCap(e) : 999) })).filter(x => x.qty > 0);
+    const known = EX_FREE.key === exHourKey(), total = exHours();
+    return hourExtras().map(e => {
+      const n = Math.min(state.extras[e.id] || 0, known || exByHours(e) ? hourExCap(e) : 999);
+      return !exByHours(e) ? { e, qty:n } : n < total ? { e, qty:Math.min(n, 1), hours:n } : { e, qty:1 };
+    }).filter(x => x.qty > 0);
   }
   // Зеркало lib/rules.js extrasCharge.
-  function extrasCharge(rows, hours){ return rows.reduce((sum, e) => sum + e.price * (e.unit === 'hour' ? hours : 1) * (e.qty || 1), 0); }
+  function extrasCharge(rows, hours){ return rows.reduce((sum, e) => sum + e.price * (e.unit === 'hour' ? Math.min(e.hours || hours, hours) : 1) * (e.qty || 1), 0); }
   function extrasPrice(){
-    return extrasCharge(pickedExtras().map(x => ({ price:x.e.price, unit:x.e.unit, qty:x.qty })), state.packageHours != null ? state.packageHours : state.durationHours);
+    return extrasCharge(pickedExtras().map(x => ({ price:x.e.price, unit:x.e.unit, qty:x.qty, hours:x.hours })), exHours());
   }
   function hourExOpts(){
-    const hours = state.packageHours != null ? state.packageHours : state.durationHours, end = state.startMinutes + Math.round(state.durationHours * 60);
+    const hours = exHours(), end = state.startMinutes + Math.round(state.durationHours * 60);
     return exOpts(hourExtras(), state.extras, () => { renderPanelExtras(); renderSummary(); }, {
-      sum:(e, qty) => extrasCharge([{ price:e.price, unit:e.unit, qty }], hours), total:extrasPrice(),
+      cap:hourExCap, text:(e, n) => exByHours(e) ? String(+Math.min(n, hours).toFixed(2)).replace('.', ',') + ' ч' : n + ' шт.',
+      sum:(e, n) => extrasCharge([exByHours(e) ? { price:e.price, unit:e.unit, hours:n } : { price:e.price, unit:e.unit, qty:n }], hours), total:extrasPrice(),
       sub:[currentHall().name, currentDate().toLocaleDateString('ru-RU', { weekday:'short', day:'numeric', month:'long' }), minutesToLabel(state.startMinutes) + '–' + minutesToLabel(end)].join(' · ') });
   }
   function renderPanelExtras(){
@@ -4619,7 +4655,7 @@ var PF = (function(){
   function priceKey(){
     return JSON.stringify([state.hallId, dateKey(currentDate()), state.startMinutes, state.durationHours,
       state.people, state.packageHours, state.purpose || null,
-      pickedExtras().map(x => [x.e.id, x.qty])]);
+      pickedExtras().map(x => [x.e.id, x.qty, x.hours])]);
   }
   function priceLabel(){ return (+computePrice().toFixed(2)).toString().replace(/\.00$/,''); }
 
@@ -6289,8 +6325,6 @@ var PF = (function(){
     renderPanelExtras();   // у посуточной допы выбраны на странице — здесь блок пуст
     const br = document.getElementById('psBreak');
     br.hidden = false; br.textContent = q.rows.map(r => r[0] + ' — ' + ntMoney(r[1])).join('\n'); br.style.whiteSpace = 'pre-line';
-    const pol = document.getElementById('psPolicy');
-    if(pol){ pol.hidden = !STUDIO_CFG; pol.textContent = STUDIO_CFG ? policyLines(STUDIO_CFG) : ''; }
     overlay.dataset.open = 'true';
     panel.dataset.open = 'true';
   }
@@ -6377,8 +6411,6 @@ var PF = (function(){
     const pack = timingFor(currentHall(), state.purpose).pack, psPack = document.getElementById('psPack');
     psPack.hidden = !(pack > 0);
     psPack.textContent = pack > 0 ? `Освободите пространство до ${minutesToLabel(endMinutes - pack)}: последние ${pack} мин брони — на сборы.` : '';
-    const pol = document.getElementById('psPolicy');
-    if(pol){ pol.hidden = !STUDIO_CFG; pol.textContent = STUDIO_CFG ? policyLines(STUDIO_CFG) : ''; }
     renderPeople();   // вместимость зависит от пространства — обновляем при открытии
     document.getElementById('psBreak').style.whiteSpace = '';
     document.getElementById('confirmError').textContent = '';
@@ -6412,6 +6444,18 @@ var PF = (function(){
   overlay.addEventListener('click', closePanel);
   document.getElementById('cancelBtn').addEventListener('click', closePanel);
   document.getElementById('panelBackBtn').addEventListener('click', closePanel);
+  const termsBox = document.getElementById('terms'), termsBtn = document.getElementById('termsBtn'), termsCloseBtn = document.getElementById('termsCloseBtn');
+  function closeTerms(){ termsBox.hidden = true; termsBtn.focus({ preventScroll:true }); }
+  termsBtn.addEventListener('click', ()=>{
+    document.getElementById('termsList').innerHTML = bookingTerms(STUDIO_CFG).map(r => '<div><b>' + esc(r[0]) + '</b>' + esc(r[1]) + '</div>').join('');
+    termsBox.hidden = false;
+    termsCloseBtn.focus({ preventScroll:true });
+  });
+  termsBox.addEventListener('click', e => { if(e.target === termsBox || e.target === termsCloseBtn) closeTerms(); });
+  termsBox.addEventListener('keydown', e => {
+    if(e.key === 'Escape') closeTerms();
+    else if(e.key === 'Tab') e.preventDefault();   // кнопка в окне одна — фокус с неё не уводим
+  });
 
   // Шторка утягивается вниз за «ручку» и за заголовок: следует за пальцем
   // (или мышью), на отпускании либо уезжает и закрывается, либо возвращается.
@@ -6585,13 +6629,13 @@ var PF = (function(){
 
   const confirmErrorNote=document.getElementById('confirmError');
 
-  // Допы брони одной строкой: «Вспышка, Стул × 2».
-  function exLine(list){ return (Array.isArray(list) ? list : []).map(e => e.name + (e.qty > 1 ? ' × ' + e.qty : '')).join(', '); }
+  // Допы брони одной строкой: «Вспышка, Стул × 2, Свет (2 ч)». Часы — если доп взят не на всю бронь.
+  function exLine(list){ return (Array.isArray(list) ? list : []).map(e => e.name + (e.qty > 1 ? ' × ' + e.qty : '') + (e.hours ? ' (' + String(e.hours).replace('.', ',') + ' ч)' : '')).join(', '); }
 
   async function submitBooking(){
     const start=state.startMinutes, end=state.startMinutes+Math.round(state.durationHours*60);
     confirmErrorNote.textContent='';
-    const extras = pickedExtras().map(x => ({ id:x.e.id, qty:x.qty }));
+    const extras = pickedExtras().map(x => ({ id:x.e.id, qty:x.qty, hours:x.hours }));
     const shownPrice = computePrice();
     confirmBtn.disabled=true;
     confirmBtn.textContent='Отправка…';
@@ -7585,14 +7629,20 @@ var PF = (function(){
     const n = Math.floor(h);
     return n < 48 ? n + ' ч' : Math.floor(n / 24) + ' дн.';
   }
-  // Условия отмены и переноса словами — для окна подтверждения брони.
-  function policyLines(cfg){
+  // Условия брони словами: [[заголовок, текст]] — для окна по ссылке в подтверждении.
+  function bookingTerms(cfg){
     const pol = policyOf(cfg).slice().sort((a, b) => b.hoursBefore - a.hoursBefore);
-    const when = (t, i) => i === pol.length - 1 ? (pol.length > 1 ? 'позже' : 'в любое время') : 'за ' + t.hoursBefore + ' ч и раньше';
-    const cancel = pol.map((t, i) => when(t, i) + ' — ' + (t.refundPct >= 100 ? 'бесплатно' : 'площадка вправе потребовать ' + (100 - t.refundPct) + '% стоимости')).join('; ');
-    const paidMove = pol.map((t, i) => ({ t, i })).filter(x => !x.t.rescheduleFree);
-    const move = paidMove.length ? 'Перенос ' + paidMove.map(x => when(x.t, x.i)).join(', ') + ' — платный (площадка вправе потребовать ' + (Number.isInteger(cfg.rescheduleFeePct) ? cfg.rescheduleFeePct : 25) + '% стоимости).' : 'Перенос бесплатный.';
-    return 'Условия отмены площадки: ' + cancel + '. ' + move;
+    const pct = (v, def) => Number.isInteger(v) ? v : def;
+    const when = (t, i) => i === pol.length - 1 ? (pol.length > 1 ? 'Позже' : 'В любое время') : 'За ' + t.hoursBefore + ' ч и раньше';
+    const fee = p => p > 0 ? 'площадка вправе потребовать ' + p + '% стоимости' : 'бесплатно';
+    const lines = pcts => pcts.every(p => !(p > 0)) ? 'Бесплатно.' : pol.map((t, i) => when(t, i) + ' ' + fee(pcts[i]) + '.').join(' ');
+    const noShow = pct(cfg && cfg.noShowFeePct, 100), move = pct(cfg && cfg.rescheduleFeePct, 25);
+    return [
+      ['Отмена', lines(pol.map(t => 100 - t.refundPct))],
+      ['Перенос', lines(pol.map(t => t.rescheduleFree ? 0 : move))],
+      ['Неявка', noShow > 0 ? 'Площадка вправе потребовать ' + noShow + '% стоимости.' : 'Без платы.'],
+      ['Оплата', 'Напрямую площадке. Платформа платежи не принимает.'],
+    ];
   }
   // Что будет при отмене брони b прямо сейчас.
   function cancelTermsHtml(b, cfg){
