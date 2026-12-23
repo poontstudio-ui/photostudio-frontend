@@ -4026,7 +4026,13 @@ var PF = (function(){
       const message = res.status===401
         ? (tg ? 'Откройте мини-апп через кнопку бота в Telegram.' : 'Сессия истекла — подтвердите номер ещё раз.')
         : (data && data.error) ? data.error : 'Не удалось выполнить запрос ('+res.status+').';
-      throw new Error(message);
+      // Код и тело ответа — вызывающему: по ним он отличает «цена изменилась»
+      // (PRICE_CHANGED) от «время занято» (SLOT_BUSY) и устаревшей версии.
+      const err = new Error(message);
+      err.status = res.status;
+      err.code = data && data.code || null;
+      err.data = data;
+      throw err;
     }
     return data;
   }
@@ -4588,14 +4594,31 @@ var PF = (function(){
     renderPanelPrice();
   }
   function computePrice(){
+    // Клиент уже согласился с суммой сервера для ровно этого выбора — показываем её.
+    if(PRICE_ACK && PRICE_ACK.key === priceKey()) return PRICE_ACK.price;
     let base = baseRoomPrice() + guestPrice();
     // Пакет — фиксированная цена; иначе от 8 часов действует скидка «Целый день».
     if(state.packageHours == null) base = base * (100 - fullDayPct(pricingHall(), state.durationHours)) / 100;
     base += extrasPrice();
+    // Порядок как на сервере (priceFor → applyLastMinute): сначала до копеек,
+    // потом скидка «горящего» окна и снова до копеек. Иначе на дробных ставках
+    // копейка расходится, и сверка цены при брони отказала бы зря.
+    base = +base.toFixed(2);
     if(state.packageHours == null && lastMinuteActive()){
       return +(base * (100 - STUDIO_LASTMINUTE.pct) / 100).toFixed(2);
     }
-    return +base.toFixed(2);
+    return base;
+  }
+  // Сверка цены (п. 8 ревью): с бронью уходит сумма, которую человек видел.
+  // Сервер посчитал иначе (цену поменяли, скидка закончилась) — бронь не
+  // пишется, он присылает новую сумму. Запоминаем её за этим выбором: экран
+  // показывает новую цену, повторное «Подтвердить» — явное согласие с ней.
+  // Любое изменение выбора (время, гости, допы, пакет) — снова свой расчёт.
+  let PRICE_ACK = null;   // { key, price, minor }
+  function priceKey(){
+    return JSON.stringify([state.hallId, dateKey(currentDate()), state.startMinutes, state.durationHours,
+      state.people, state.packageHours, state.purpose || null,
+      pickedExtras().map(x => [x.e.id, x.qty])]);
   }
   function priceLabel(){ return (+computePrice().toFixed(2)).toString().replace(/\.00$/,''); }
 
@@ -6592,6 +6615,7 @@ var PF = (function(){
     const start=state.startMinutes, end=state.startMinutes+Math.round(state.durationHours*60);
     confirmErrorNote.textContent='';
     const extras = pickedExtras().map(x => ({ id:x.e.id, qty:x.qty }));
+    const shownPrice = computePrice();
     confirmBtn.disabled=true;
     confirmBtn.textContent='Отправка…';
 
@@ -6622,7 +6646,11 @@ var PF = (function(){
         // 'direct' — попал по прямой ссылке студии (deep link / ?tenant=).
         // Нужно для будущей комиссии; сервер значение перепроверяет.
         source: cameFromCatalog ? 'catalog' : 'direct',
+        // Сумма, которую человек видел: не совпадёт с расчётом сервера — 409 PRICE_CHANGED.
+        expectedPriceMinor: Math.round(shownPrice * 100),
+        expectedCurrency: CUR,
       });
+      PRICE_ACK = null;
 
       const equipLine = exLine(booking.equipment);
       const isPending = booking.status === 'pending';
@@ -6663,6 +6691,14 @@ var PF = (function(){
       if(tg && tg.MainButton){ tg.MainButton.hide(); }
     } catch(e){
       confirmErrorNote.textContent=e.message;
+      if(e.code === 'PRICE_CHANGED' && e.data && Number.isInteger(e.data.priceMinor)){
+        // Бронь не создана: показываем новую сумму, повторное нажатие — согласие с ней.
+        PRICE_ACK = { key: priceKey(), price: e.data.priceMinor / 100, minor: e.data.priceMinor };
+        confirmErrorNote.textContent = 'Цена изменилась: теперь ' + moneyBig(PRICE_ACK.price) + ' ' + CUR
+          + '. Если согласны — нажмите «Подтвердить бронь» ещё раз.';
+        renderPanelPrice(); renderSummary();
+        return;
+      }
       refreshGrid();
       // Доп могли забрать, пока заполняли форму: перечитываем, занятый снимется сам.
       if(nightlyOpen()){ EX_FREE = { key:'', map:null }; renderSummary(); }
@@ -7758,13 +7794,24 @@ var PF = (function(){
     }
     return total;
   }
+  // Цена на выбранном новом времени. Сервер уже назвал другую, и клиент её
+  // увидел (409 PRICE_CHANGED) — для этого же выбора показываем её.
+  function rsSelKey(){ return JSON.stringify([pendingRescheduleId, RS.date, RG.sel.start, RG.sel.end]); }
+  function rsShownPrice(){
+    if(RS.ack && RS.ack.key === rsSelKey()) return RS.ack.price;
+    return rsNewPrice(RS.date, RG.sel.start * RS.step, RG.sel.end * RS.step);
+  }
+  function rsShownFee(){
+    if(RS.ack && RS.ack.key === rsSelKey()) return RS.ack.fee;
+    return RS.fee ? (RS.fee.free ? 0 : RS.fee.amount) : null;
+  }
   function rsRenderSum(){
     const box = document.getElementById('rsSum');
     const btn = document.getElementById('rsConfirmBtn');
     if(rsSelValid()){
       const mins = (RG.sel.end - RG.sel.start) * RS.step;
       const cur = (RS.cfg && RS.cfg.currency) || CUR;
-      const np = rsNewPrice(RS.date, RG.sel.start * RS.step, RG.sel.end * RS.step);
+      const np = rsShownPrice();
       const was = Number(RS.booking.price);
       box.dataset.state = 'ready';
       box.innerHTML = 'Новое время<b>' + esc(dateLabelFromISO(RS.date)) + ', '
@@ -7772,9 +7819,9 @@ var PF = (function(){
         + ' · ' + durationLabelOf(mins) + '</b>'
         + (np != null ? '<span class="rs-price">Стоимость:<b>' + esc(gpMoney(np)) + ' ' + esc(cur) + '</b>'
             + (Math.abs(np - was) > 0.004 ? '(сейчас ' + esc(gpMoney(was)) + ')' : '') + '</span>' : '')
-        + (RS.fee ? (RS.fee.free
+        + (RS.fee ? (!(rsShownFee() > 0)
             ? '<span class="rs-fee" data-warn="false">Перенос бесплатный.</span>'
-            : '<span class="rs-fee" data-warn="true">Перенос платный по условиям площадки: она вправе потребовать ' + esc(gpMoney(RS.fee.amount)) + ' ' + esc(cur)
+            : '<span class="rs-fee" data-warn="true">Перенос платный по условиям площадки: она вправе потребовать ' + esc(gpMoney(rsShownFee())) + ' ' + esc(cur)
               + ' (' + RS.fee.pct + '% стоимости). Расчёт — напрямую с площадкой.</span>') : '');
       btn.disabled = false;
     } else {
@@ -7879,7 +7926,8 @@ var PF = (function(){
       if(RS.hall) RS.hours = hallHoursOf(cfg, RS.hall);
       // Платность переноса определяет, насколько поздно о нём просят (по СТАРОМУ времени).
       const tier = refundTierOf(policyOf(cfg), hoursUntilIn(RS.tz, booking.date, booking.start));
-      RS.fee = { free: !!tier.rescheduleFree, amount: feeOf(booking.price, Number.isInteger(cfg.rescheduleFeePct) ? cfg.rescheduleFeePct : 25),
+      // Неподтверждённую заявку сервер переносит бесплатно — показываем так же.
+      RS.fee = { free: !!tier.rescheduleFree || booking.status === 'pending', amount: feeOf(booking.price, Number.isInteger(cfg.rescheduleFeePct) ? cfg.rescheduleFeePct : 25),
                  pct: Number.isInteger(cfg.rescheduleFeePct) ? cfg.rescheduleFeePct : 25 };
       RS.pkgSlots = booking.packageHours != null
         ? Math.max(1, Math.round(booking.packageHours * 60 / RS.step)) : null;
@@ -7908,7 +7956,7 @@ var PF = (function(){
     overlay.dataset.open='false';
     reschedulePanel.dataset.open='false';
     pendingRescheduleId=null; pendingRescheduleTenant=null; pendingRescheduleHall=null;
-    RS.booking=null; rsClearSel();
+    RS.booking=null; RS.ack=null; rsClearSel();
   }
   document.getElementById('rsDismissBtn').addEventListener('click', closeReschedule);
   document.getElementById('rsConfirmBtn').addEventListener('click', async ()=>{
@@ -7920,16 +7968,34 @@ var PF = (function(){
     err.textContent='';
     const btn=document.getElementById('rsConfirmBtn');
     btn.disabled=true; btn.textContent='Переносим…';
+    const shownPrice = rsShownPrice(), shownFee = rsShownFee();
     try{
       const res = await api('POST', '/bookings/'+pendingRescheduleId+'/reschedule',
         // version — какую бронь видел экран: если её уже изменили, сервер ответит 409.
-        { date, start, end, version: RS.booking && RS.booking.version }, pendingRescheduleTenant);
+        // Цена на новом времени и плата за перенос — те, что видел человек:
+        // посчитано иначе — 409 PRICE_CHANGED, перенос не применится.
+        { date, start, end, version: RS.booking && RS.booking.version,
+          expectedPriceMinor: shownPrice != null ? Math.round(shownPrice * 100) : undefined,
+          expectedFeeMinor: shownFee != null ? Math.round(shownFee * 100) : undefined,
+        }, pendingRescheduleTenant);
+      RS.ack = null;
       haptic('medium');
       closeReschedule();
       if(bookingsView.dataset.visible==='true') renderBookings();
         refreshGrid();
     }catch(e){
       err.textContent = e.message || 'Не удалось перенести';
+      if(e.code === 'PRICE_CHANGED' && e.data && Number.isInteger(e.data.priceMinor)){
+        // Перенос не применён: показываем суммы сервера, повторное нажатие — согласие.
+        const cur = (RS.cfg && RS.cfg.currency) || CUR;
+        RS.ack = { key: rsSelKey(), price: e.data.priceMinor / 100,
+                   fee: Number.isInteger(e.data.feeMinor) ? e.data.feeMinor / 100 : rsShownFee() };
+        err.textContent = 'Цена изменилась: теперь ' + gpMoney(RS.ack.price) + ' ' + cur
+          + (RS.ack.fee > 0 ? ', плата за перенос ' + gpMoney(RS.ack.fee) + ' ' + cur : '')
+          + '. Если согласны — нажмите «Перенести» ещё раз.';
+        rsRenderSum();
+        return;
+      }
       if(bookingsView.dataset.visible==='true') renderBookings();
       // Время могли занять, пока панель была открыта — перечитываем занятость.
       await rsLoadBusy();
