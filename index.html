@@ -3074,6 +3074,11 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .profile-item svg{color:inherit;}
 .profile-item:hover{background:none;}
 .profile-item i{font-size:0;color:var(--text-2);}
+#refPanel .ref-link{margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid var(--line-strong);font-size:15px;line-height:1.45;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;}
+#refShare[aria-disabled="true"]{opacity:.4;pointer-events:none;}
+.ref-list:not(:empty){margin-top:20px;border-top:1px solid var(--line);}
+.ref-list div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px;}
+.ref-list span{flex:none;color:var(--text-2);}
 .rs-picker{margin:0;}
 .rs-picker .month-row{margin-bottom:8px;}
 .rs-picker .date-row{padding-bottom:16px;}
@@ -3532,6 +3537,9 @@ a.btn-primary.call-go{gap:10px;}
     <button class="profile-item" id="pfFavorites" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
       <span>Избранное</span><i>›</i></button>
+    <button class="profile-item" id="pfRef" type="button" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"/></svg>
+      <span>Посоветовать Poont студии</span><i>›</i></button>
     <button class="profile-item" id="pfLogin" type="button" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>
       <span>Войти</span><i>›</i></button>
@@ -3540,6 +3548,17 @@ a.btn-primary.call-go{gap:10px;}
       <span>Выйти</span></button>
   </div>
   <button class="btn-ghost" id="pfCloseBtn">Закрыть</button>
+</div>
+
+<!-- Реферальная ссылка: та же, что у человека в кабинете владельца. -->
+<div class="panel" id="refPanel" role="dialog" aria-labelledby="refTitle">
+  <div class="panel-title auth-title" id="refTitle">Посоветовать Poont</div>
+  <div class="auth-sub">Знаете тех, кто сдаёт студию или зал? Отправьте им свою ссылку. Когда по ней создадут площадку, она появится здесь.</div>
+  <div class="ref-link" id="refLink"></div>
+  <a class="btn-primary" id="refShare" href="#" target="_blank" rel="noopener" aria-disabled="true">Отправить в Telegram</a>
+  <button class="btn-ghost" id="refCopy" type="button" disabled>Скопировать ссылку</button>
+  <div class="ref-list" id="refList"></div>
+  <button class="auth-link" id="refCloseBtn" type="button">Закрыть</button>
 </div>
 
 <!-- Вход/выход вне брони — пункты профиля «Войти»/«Выйти».
@@ -7206,6 +7225,7 @@ var PF = (function(){
       who.innerHTML = '<b>Вы не вошли</b>Войдите, чтобы видеть брони и избранное на всех устройствах';
     }
     document.getElementById('pfLogin').hidden = inTg || phone;
+    document.getElementById('pfRef').hidden = !(inTg || phone);   // ссылка личная, без входа её нет
     document.getElementById('pfLogout').hidden = inTg || !phone;
   }
   function openProfile(){
@@ -7219,6 +7239,48 @@ var PF = (function(){
     overlay.dataset.open = 'false';
   }
   document.querySelectorAll('[data-profile-open]').forEach(b => b.addEventListener('click', openProfile));
+
+  // ---- Посоветовать Poont студии: личная реферальная ссылка ----
+  const refPanel = document.getElementById('refPanel');
+  const refLink = document.getElementById('refLink'), refShare = document.getElementById('refShare'), refCopy = document.getElementById('refCopy');
+  async function openRef(){
+    haptic('light');
+    profilePanel.dataset.open = 'false';
+    overlay.dataset.open = 'true';
+    refPanel.dataset.open = 'true';
+    // Каждый раз заново: на устройстве мог смениться аккаунт.
+    refLink.textContent = 'Загрузка…';
+    refShare.setAttribute('aria-disabled', 'true'); refCopy.disabled = true;
+    document.getElementById('refList').innerHTML = '';
+    try{
+      const res = await fetch(API_BASE + '/api/referrals/mine', { headers: { ...authHeaders() } });
+      if(!res.ok) throw new Error('HTTP ' + res.status);
+      const d = await res.json();
+      refLink.textContent = d.url;
+      refShare.href = 'https://t.me/share/url?url=' + encodeURIComponent(d.url) +
+        '&text=' + encodeURIComponent('Poont: онлайн-запись для студий и залов, клиенты сами выбирают время. Попробуйте для своей площадки.');
+      refShare.setAttribute('aria-disabled', 'false'); refCopy.disabled = false;
+      document.getElementById('refList').innerHTML = d.invited.map(x =>
+        '<div>' + esc(x.studioName || (x.hasStudio ? 'Площадка готовится к запуску' : 'Человек вошёл, площадки пока нет')) +
+        '<span>' + esc(new Date(x.at).toLocaleDateString('ru-RU', { day:'numeric', month:'long' })) + '</span></div>').join('');
+    }catch(e){ refLink.textContent = 'Не удалось загрузить ссылку. Закройте окно и попробуйте ещё раз.'; }
+  }
+  function closeRef(){
+    refPanel.dataset.open = 'false';
+    overlay.dataset.open = 'false';
+  }
+  document.getElementById('pfRef').addEventListener('click', openRef);
+  document.getElementById('refCloseBtn').addEventListener('click', ()=>{ haptic('light'); closeRef(); });
+  overlay.addEventListener('click', closeRef);
+  // В Telegram выбор чата открывается сразу поверх приложения.
+  refShare.addEventListener('click', e=>{
+    if(tg && tg.initData && tg.openTelegramLink){ e.preventDefault(); tg.openTelegramLink(refShare.href); }
+  });
+  refCopy.addEventListener('click', async ()=>{
+    const ok = await copyNumber(refLink) === 'Номер скопирован';
+    refCopy.textContent = ok ? 'Скопировано' : 'Скопируйте выделенную ссылку';
+    setTimeout(()=>{ refCopy.textContent = 'Скопировать ссылку'; }, 2000);
+  });
 
   // ---- Звонок в студию ----
   // Номера приходят в /config: основной (phone) и дополнительные (extraPhones);
