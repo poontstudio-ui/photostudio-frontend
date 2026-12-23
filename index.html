@@ -2799,6 +2799,10 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .ts-chips:empty,.ts-note:empty{display:none;}
 .ts-chip{display:flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:transparent;color:var(--text);font-weight:500;}
 .ts-chip[data-on="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);}
+.purpose-filter{display:flex;gap:8px;margin:16px -20px 0;padding:0 20px;overflow-x:auto;scrollbar-width:none;}
+.purpose-filter::-webkit-scrollbar{display:none;}
+.purpose-filter[hidden]{display:none;}
+.purpose-filter .ts-chip{flex:none;font-family:inherit;}
 .ts-check{gap:12px;min-height:44px;font-size:14px;}
 .ts-check input{width:20px;height:20px;margin:0;}
 .search-result{margin:0;padding:0 0 20px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;}
@@ -3244,6 +3248,8 @@ a.btn-primary.call-go{gap:10px;}
         </div>
       </div>
       <input type="text" id="studioSearch" class="catalog-search" placeholder="Поиск площадки по названию" autocomplete="off" spellcheck="false">
+      <!-- Для чего сдаётся: один фильтр на каталог и на поиск по времени -->
+      <div class="purpose-filter" id="purposeFilter" role="group" aria-label="Для чего пространство" hidden></div>
       <div class="catalog-links">
         <button class="catalog-mode-toggle" id="favFilterBtn" type="button" data-on="false" hidden>Все площадки</button>
         <button class="catalog-mode-toggle" id="searchModeToggle" type="button">Найти по времени</button>
@@ -4411,9 +4417,6 @@ var PF = (function(){
   function factTile(label, valueHtml){
     return '<div class="fact-tile"><small>'+esc(label)+'</small><b>'+valueHtml+'</b></div>';
   }
-  // Выбор цели на запуске скрыт (флажок платформы purposeChoice). Цена и условия приходят в
-  // единственной включённой цели; саму цель клиенту не показываем и не называем.
-  function purposeChoiceOn(){ return !!(STUDIO_CFG && STUDIO_CFG.features && STUDIO_CFG.features.purposeChoice); }
   function hallPurposeList(h){ return Array.isArray(h && h.purposes) ? h.purposes : []; }
   // Зеркало lib/rules.js purposeOf: без кода — первое АКТИВНОЕ (деактивиро-
   // ванное не может быть выбором по умолчанию), по коду — как есть.
@@ -5412,7 +5415,7 @@ var PF = (function(){
         '<div class="hall-card-body">'+
         '<div class="hall-card-name"><span class="hall-card-name-text">'+esc(h.name)+'</span>'+
         '<span class="hall-card-rate">'+esc(hallRateLabel(h))+'</span></div>'+
-        '<div class="hall-card-sub">до '+esc(h.capacity)+' чел.'+(HALL_PROPS.areaM2 && h.areaM2 ? ' · '+esc(h.areaM2)+' м²' : '')+'</div>'+
+        '<div class="hall-card-sub">'+esc(hallPurposeList(h).filter(p => p.active !== false && HALL_PURPOSE_RU[p.code]).map(p => HALL_PURPOSE_RU[p.code] + ' · ').join(''))+'до '+esc(h.capacity)+' чел.'+(HALL_PROPS.areaM2 && h.areaM2 ? ' · '+esc(h.areaM2)+' м²' : '')+'</div>'+
         '</div>';
       card.addEventListener('click', ()=>{ haptic('light'); openHall(h.id); });
       box.appendChild(card);
@@ -5467,6 +5470,7 @@ var PF = (function(){
     // между целями аренды, а справочные детали зала; простая строка без
     // иконок, отдельно от карточек фактов выше.
     const extra = [];
+    if(cur && cur.active !== false && HALL_PURPOSE_RU[cur.code]) extra.push(HALL_PURPOSE_RU[cur.code]);
     if(HALL_PROPS.hallType && hall.hallType && hallTypeLabel(hall.hallType)) extra.push(hallTypeLabel(hall.hallType));
     if(HALL_PROPS.ceilingCm && hall.ceilingCm) extra.push('потолок '+(hall.ceilingCm/100).toFixed(1).replace('.0','')+' м');
     if(HALL_PROPS.floor && Number.isInteger(hall.floor)) extra.push(hall.floor<=0 ? 'цокольный этаж' : hall.floor+'-й этаж');
@@ -5530,13 +5534,10 @@ var PF = (function(){
     return r ? (h ? h + ' ч ' + r + ' мин' : r + ' мин') : h + ' ч';
   }
 
-  // Переключатель целей аренды и список «что входит» у выбранной. Пока у
-  // зала нет вообще ни одного назначения, переключатель не показываем —
-  // иначе на странице каждого из сотен залов, где владелец эту функцию не
-  // трогал, навсегда висела бы мёртвая плашка на шесть иконок. Стоит одному
-  // назначению появиться — показываем ВЕСЬ словарь сразу (как в референсе):
-  // то, что владелец не завёл, видно серым и недоступно для выбора, а не
-  // молча пропадает из списка — так клиенту сразу ясно, чего у зала нет.
+  // Переключатель целей аренды и список «что входит» у выбранной. Включена одна цель
+  // (так на запуске, флажок multiPurpose выключен) — выбирать нечего, она подписана в
+  // строке под фактами (renderHallInfo). Включено несколько — показываем ВЕСЬ словарь:
+  // то, что владелец не завёл, видно серым и недоступно для выбора.
   function renderHallPurposes(hall){
     var row = document.getElementById('hallPurposeRow');
     var box = document.getElementById('hallPurposeIncludes');
@@ -5544,7 +5545,7 @@ var PF = (function(){
     var list = hallPurposeList(hall);
     var cur = purposeOf(hall, state.purpose);
     var sub = document.getElementById('hallPurposeSubtitle');
-    var choice = list.length > 0 && purposeChoiceOn();
+    var choice = list.filter(function(p){ return p.active !== false; }).length > 1;
     row.hidden = !choice;
     var curIdx = cur ? HALL_PURPOSE_ORDER.indexOf(cur.code) : -1;
     // Плашка и кнопки живут между перерисовками: смена цели только двигает
@@ -6665,7 +6666,7 @@ var PF = (function(){
         : 'Оплата напрямую площадке.';
       const row = (a, b, mono) => b ? '<div class="sx-row"><span>' + a + '</span><b' + (mono ? ' class="num"' : '') + '>' + b + '</b></div>' : '';
       document.getElementById('successDetail').innerHTML =
-        row('Пространство', esc(currentHall().name) + (purposeChoiceOn() && booking.purpose && HALL_PURPOSE_RU[booking.purpose] ? ' · ' + esc(HALL_PURPOSE_RU[booking.purpose]) : '')) +
+        row('Пространство', esc(currentHall().name) + (booking.purpose && HALL_PURPOSE_RU[booking.purpose] ? ' · ' + esc(HALL_PURPOSE_RU[booking.purpose]) : '')) +
         (nHall
           ? row('Даты', `${esc(ntHuman(N.in))} — ${esc(ntHuman(N.out))} · ${nQ.n} ${ntWord(nQ.n)}`) +
             row('Время', `заезд с ${ntHm(booking.start)}, выезд до ${ntHm(booking.end)}`)
@@ -8146,12 +8147,17 @@ var PF = (function(){
   }
 
   function selectCity(city){
+    if(city !== selectedCity){ purposeCode = null; cityPurposes = []; purposesCity = null; }
     selectedCity = city;
     citySelectValue.textContent = city;
     try{ localStorage.setItem(LAST_CITY_KEY, city); }catch(e){}
     studioSearch.value = '';
     if(catalogMapShown) setCatalogMap(false);
-    renderStudios(city);
+    // открыт поиск по времени — остаёмся в нём: чипы под новый город, старые результаты убираем
+    if(searchMode && !favMode){
+      tsSearched = false; catalogList.innerHTML = '';
+      tsLoadTypeChips(); paintPurposeFilter(); loadPurposeFilter(city);
+    } else renderStudios(city);
   }
 
   // Бесконечно листаемая карусель фото в карточке списка — фото едет вместе с пальцем.
@@ -8322,6 +8328,7 @@ var PF = (function(){
   function setFavMode(on){
     favMode = on;
     const btn = document.getElementById('favFilterBtn');
+    paintPurposeFilter();
     btn.hidden = !on;          // вход в «Избранное» — из профиля; здесь только «назад»
     btn.dataset.on = on ? 'true' : 'false';
     document.getElementById('studioSearch').style.display = on ? 'none' : (searchMode ? 'none' : '');
@@ -8416,6 +8423,7 @@ var PF = (function(){
   studioSearch.addEventListener('input', ()=>{
     clearTimeout(_studioSearchTimer);
     const q = studioSearch.value.trim();
+    paintPurposeFilter();
     _studioSearchTimer = setTimeout(()=> q ? renderStudioSearch(q) : renderStudios(selectedCity), 250);
   });
 
@@ -8446,6 +8454,39 @@ var PF = (function(){
     if(!Array.isArray(ALL_CITIES)) ALL_CITIES = [];
   }
 
+  // Фильтр «для чего» (съёмка, праздник, отдых, встреча) — общий для каталога и поиска по
+  // времени. Показываем только то, что в городе есть; когда выбирать не из чего (меньше двух),
+  // чипов нет. В избранном и поиске по названию фильтр не действует — там ищут уже конкретную площадку.
+  let purposeCode = null, cityPurposes = [], purposesCity = null;
+  async function loadPurposeFilter(city){
+    if(!city || purposesCity === city) return;
+    let rows = [];
+    try{ rows = await fetch(API_BASE + '/api/search/purposes?city=' + encodeURIComponent(city)).then(r => r.ok ? r.json() : []); }catch(e){ rows = null; }
+    if(city !== selectedCity) return;
+    purposesCity = rows ? city : null;   // не загрузилось — попробуем в следующий раз
+    cityPurposes = Array.isArray(rows) ? rows : [];
+    paintPurposeFilter();
+  }
+  function paintPurposeFilter(){
+    const box = document.getElementById('purposeFilter');
+    box.hidden = favMode || !selectedCity || cityPurposes.length < 2 || (!searchMode && !!studioSearch.value.trim());
+    if(box.hidden) return;
+    box.innerHTML = [{ code:'', label:'Все' }].concat(cityPurposes).map(p =>
+      '<button type="button" class="ts-chip" data-code="' + esc(p.code) + '" data-on="' + (p.code === (purposeCode || '')) + '" aria-pressed="' + (p.code === (purposeCode || '')) + '">' +
+      esc(p.code ? HALL_PURPOSE_RU[p.code] || p.label : p.label) + '</button>').join('');
+  }
+  document.getElementById('purposeFilter').addEventListener('click', e => {
+    const b = e.target.closest('[data-code]'); if(!b) return;
+    const code = b.dataset.code || null;
+    if(code === purposeCode) return;
+    haptic('light');
+    purposeCode = code;
+    paintPurposeFilter();
+    if(!searchMode) renderStudios(selectedCity);
+    else if(tsSearched) runTimeSearch();   // результаты уже на экране — обновляем под новый выбор
+  });
+
+  let tsSearched = false;            // в этом заходе уже искали по времени
   let tsType = null;                 // выбранный тип пространства
   let searchMode = false;
 
@@ -8541,6 +8582,8 @@ var PF = (function(){
 
   document.getElementById('searchModeToggle').addEventListener('click', ()=>{
     searchMode = !searchMode;
+    tsSearched = false;
+    paintPurposeFilter();
     if(catalogMapShown) setCatalogMap(false);
     if(searchMode){ catalogStudios = []; updateMapBtn(); }
     const panel = document.getElementById('timeSearch');
@@ -8566,14 +8609,18 @@ var PF = (function(){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){ note.textContent = 'Выберите дату.'; return; }
     if(!Number.isInteger(start) || !Number.isInteger(end) || end <= start){ note.textContent = 'Начало должно быть раньше конца.'; return; }
     const qs = new URLSearchParams({ city: selectedCity, date, start, end });
+    if(purposeCode) qs.set('purpose', purposeCode);
     if(tsType) qs.set('type', tsType);
     if(document.getElementById('tsDaylight').checked) qs.set('daylight', '1');
     if(Number.isInteger(people) && people > 0) qs.set('people', people);
     note.textContent = 'Ищем…';
+    tsSearched = true;
+    const purpose = purposeCode;
     catalogList.innerHTML = '<div class="catalog-empty">Загрузка…</div>';
     let rows;
     try{ rows = await fetch(API_BASE + '/api/search?' + qs).then(r=>r.json()); }
     catch(e){ note.textContent = 'Не удалось выполнить поиск.'; catalogList.innerHTML=''; return; }
+    if(!searchMode || purpose !== purposeCode) return;   // пока ждали, фильтр сменили или поиск закрыли
     if(rows && rows.error){ note.textContent = rows.error; catalogList.innerHTML=''; return; }
     note.textContent = '';
     renderSearchResults(rows || [], date, start, end);
@@ -8636,12 +8683,18 @@ var PF = (function(){
       else catEmpty('Пока нет доступных площадок', '');
       return;
     }
+    loadPurposeFilter(city);
+    paintPurposeFilter();
+    const purpose = purposeCode, mode = searchMode;
     catalogList.innerHTML = '<div class="catalog-empty">Загрузка…</div>';
     let studios;
-    try{ studios = await fetch(API_BASE + '/api/studios?city=' + encodeURIComponent(city)).then(r=>r.json()); }
+    try{ studios = await fetch(API_BASE + '/api/studios?city=' + encodeURIComponent(city) + (purpose ? '&purpose=' + purpose : '')).then(r=>r.json()); }
     catch(e){ catEmpty('Не удалось загрузить площадки', NET_TEXT, ()=>renderStudios(city)); return; }
+    if(purpose !== purposeCode || city !== selectedCity || mode !== searchMode || favMode) return;   // ответ на устаревший запрос
     if(!Array.isArray(studios) || !studios.length){
-      catalogStudios = []; updateMapBtn(); catEmpty('В этом городе пока нет площадок', 'Выберите другой город.'); return;
+      catalogStudios = []; updateMapBtn();
+      if(purpose) catEmpty('Пока ничего не нашлось', 'Выберите другую цель или посмотрите все площадки.');
+      else catEmpty('В этом городе пока нет площадок', 'Выберите другой город.'); return;
     }
     catalogList.innerHTML = '';
     studios = favFirst(studios);
