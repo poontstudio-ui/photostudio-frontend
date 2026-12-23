@@ -3461,6 +3461,7 @@ a.btn-primary.call-go{gap:10px;}
     <div class="panel-summary-row"><span class="ps-label">Гостей</span><span class="ps-value" id="psPeople"></span></div>
     <div class="panel-summary-hint" id="psPack" hidden></div>
     <div id="psExtras" hidden></div>
+    <div class="panel-summary-row" id="psDiscRow" hidden><span class="ps-label" id="psDisc"></span><span class="ps-value" id="psDiscSum"></span></div>
     <div class="panel-summary-row panel-summary-total"><span class="ps-label">Сумма</span><span class="ps-value" id="psPrice"></span></div>
     <div class="panel-summary-hint" id="psBreak" hidden></div>
   </div>
@@ -4558,8 +4559,6 @@ var PF = (function(){
     for(let m = start; m < end; m++) perMin += minuteRate(hall, rules, dow, m);
     return perMin / 60;
   }
-  // Итог. Пакет — фикс-цена. Иначе аренда зала, при «горящем» окне — со скидкой.
-  // Сервер пересчитывает авторитетно.
   // Доплата за людей по правилу выбранной цели (0054): за пакет — на его часы.
   function guestPrice(){
     const hall = pricingHall();
@@ -4630,21 +4629,35 @@ var PF = (function(){
     EP.refresh();
     renderPanelPrice();
   }
+  // Личная скидка на этой площадке, % (0084): приходит с /me. Нет входа или скидки — 0.
+  let MY_PCT = 0;
+  // Скидки поверх аренды и гостей (bare) и допов (extras). Зеркало lib/rules.js bookingPrice:
+  // «горящая» идёт на всё, личная — без допов; не складываются, берётся та, с которой дешевле.
+  // Порядок округления тоже как там: сначала до копеек, потом скидка и снова до копеек —
+  // иначе на дробных ставках копейка расходится, и сверка цены при брони отказала бы зря.
+  // own — сработавшая личная скидка, off — на сколько она уменьшила сумму.
+  function withDiscounts(bare, extras, lmPct, ownPct){
+    const base = +(bare + extras).toFixed(2);
+    const lm = lmPct ? +(base * (100 - lmPct) / 100).toFixed(2) : base;
+    if(!ownPct) return { price:lm, own:0, off:0 };
+    const mine = +(+(+bare.toFixed(2) * (100 - ownPct) / 100).toFixed(2) + extras).toFixed(2);
+    return mine <= lm ? { price:mine, own:ownPct, off:+(base - mine).toFixed(2) } : { price:lm, own:0, off:0 };
+  }
+  // Личная скидка могла появиться или смениться — перечитываем до брони (и после входа).
+  function setMyPct(me){ MY_PCT = me && Number.isInteger(me.discountPct) ? me.discountPct : 0; }
+  async function loadMyPct(){
+    try{ setMyPct(await api('GET', '/me')); renderPanelPrice(); renderSummary(); }catch(e){ /* сервер сверит цену сам */ }
+  }
   function computePrice(){
     // Клиент уже согласился с суммой сервера для ровно этого выбора — показываем её.
     if(PRICE_ACK && PRICE_ACK.key === priceKey()) return PRICE_ACK.price;
-    let base = baseRoomPrice() + guestPrice();
+    return priceParts().price;
+  }
+  function priceParts(){
+    let bare = baseRoomPrice() + guestPrice();
     // Пакет — фиксированная цена; иначе от 8 часов действует скидка «Целый день».
-    if(state.packageHours == null) base = base * (100 - fullDayPct(pricingHall(), state.durationHours)) / 100;
-    base += extrasPrice();
-    // Порядок как на сервере (priceFor → applyLastMinute): сначала до копеек,
-    // потом скидка «горящего» окна и снова до копеек. Иначе на дробных ставках
-    // копейка расходится, и сверка цены при брони отказала бы зря.
-    base = +base.toFixed(2);
-    if(state.packageHours == null && lastMinuteActive()){
-      return +(base * (100 - STUDIO_LASTMINUTE.pct) / 100).toFixed(2);
-    }
-    return base;
+    if(state.packageHours == null) bare = bare * (100 - fullDayPct(pricingHall(), state.durationHours)) / 100;
+    return withDiscounts(bare, extrasPrice(), lastMinuteActive() ? STUDIO_LASTMINUTE.pct : 0, MY_PCT);
   }
   // Сверка цены (п. 8 ревью): с бронью уходит сумма, которую человек видел.
   // Сервер посчитал иначе (цену поменяли, скидка закончилась) — бронь не
@@ -4929,6 +4942,13 @@ var PF = (function(){
     if(nightlyOpen()) return;   // у посуточной брони итог считает nightlyOpenPanel
     const g = pricingHall().guestPricing, guests = guestPrice();
     el.textContent = `${priceLabel()} ${CUR}`;
+    // Личная скидка — отдельной строкой над суммой; сервер назвал свою цену (PRICE_ACK) — без неё.
+    const parts = priceParts(), own = parts.off > 0 && computePrice() === parts.price;
+    document.getElementById('psDiscRow').hidden = !own;
+    if(own){
+      document.getElementById('psDisc').textContent = `Ваша скидка −${parts.own}%` + (extrasPrice() > 0 ? ', кроме допов' : '');
+      document.getElementById('psDiscSum').textContent = `−${gpMoney(parts.off)} ${CUR}`;
+    }
     const br = document.getElementById('psBreak');
     if(!br) return;
     const rent = baseRoomPrice();
@@ -4937,7 +4957,7 @@ var PF = (function(){
     br.textContent = br.hidden ? '' :
       [gpRentApplies(g) ? 'аренда ' + gpMoney(rent) : '', withG ? gpGuests(state.people) + ' ' + gpMoney(guests) : '', ex > 0 ? 'допы ' + gpMoney(ex) : ''].filter(Boolean).join(' + ') + ' ' + CUR +
         (state.packageHours == null && fullDayPct(pricingHall(), state.durationHours) ? ', скидка за целый день −' + fullDayPct(pricingHall(), state.durationHours) + '% на аренду' : '') +
-        (state.packageHours == null && lastMinuteActive() ? ', со скидкой −' + STUDIO_LASTMINUTE.pct + '%' : '');
+        (lastMinuteActive() && !own ? ', со скидкой −' + STUDIO_LASTMINUTE.pct + '%' : '');
   }
 
   document.getElementById('peopleMinus').addEventListener('click', ()=>{
@@ -6062,7 +6082,8 @@ var PF = (function(){
     const where = (gridMode()==='halls' && HALLS.length > 1)
       ? col.hall.name
       : col.date.toLocaleDateString('ru-RU', { weekday:'short', day:'numeric', month:'short' });
-    const mark = state.packageHours != null ? ' · пакет' : (lastMinuteActive() ? ` · −${STUDIO_LASTMINUTE.pct}%` : '');
+    const ownPct = priceParts().own;
+    const mark = (state.packageHours != null ? ' · пакет' : '') + (ownPct ? ` · −${ownPct}%` : lastMinuteActive() ? ` · −${STUDIO_LASTMINUTE.pct}%` : '');
     total.innerHTML = esc(moneyBig(computePrice())) + ' <small>' + esc(CUR + mark) + '</small>';
     cap.textContent = `${time} · ${where}`;
   }
@@ -6107,7 +6128,7 @@ var PF = (function(){
   function ntWord(n){ const a = n % 10, b = n % 100; return (a === 1 && b !== 11) ? 'ночь' : (a >= 2 && a <= 4 && (b < 12 || b > 14)) ? 'ночи' : 'ночей'; }
   function ntFromWord(n){ return n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'ночи' : 'ночей'); }
   function ntHm(min){ return String(Math.floor(min/60)).padStart(2,'0') + ':' + String(min%60).padStart(2,'0'); }
-  function ntMoney(v){ return (Math.round(v*100)/100).toString().replace('.', ',') + ' ' + CUR; }
+  function ntMoney(v){ return (Math.round(v*100)/100).toString().replace('.', ',').replace('-', '−') + ' ' + CUR; }
   function ntSeason(s, d){
     const md = d.slice(5);
     for(const z of (s.seasons || [])){
@@ -6181,6 +6202,8 @@ var PF = (function(){
     const early = N.early && ntEarlyOk(hall), late = N.late && ntLateOk(hall);
     if(early) rows.push(['Ранний заезд с ' + ntHm(s.early.from), s.early.price]);
     if(late) rows.push(['Поздний выезд до ' + ntHm(s.late.to), s.late.price]);
+    // Личная скидка — на всё, кроме допов (зеркало lib/nightly.js quoteStay).
+    if(MY_PCT) rows.push(['Ваша скидка −' + MY_PCT + '%', -Math.round(rows.reduce((a, r) => a + r[1], 0) * MY_PCT) / 100]);
     const picked = [];
     ntExtras().forEach(e => {
       const k = Math.min(N.ex[e.id] || 0, exCap(e)); if(!(k > 0)) return;
@@ -6322,6 +6345,7 @@ var PF = (function(){
     document.getElementById('psTime').textContent = 'Заезд с ' + ntHm(q.start) + ', выезд до ' + ntHm(q.end) + ' · ' + q.n + ' ' + ntWord(q.n);
     document.getElementById('psPeople').textContent = state.people;
     document.getElementById('psPrice').textContent = ntMoney(q.total);
+    document.getElementById('psDiscRow').hidden = true;   // скидка — строкой в раскладке ниже
     renderPanelExtras();   // у посуточной допы выбраны на странице — здесь блок пуст
     const br = document.getElementById('psBreak');
     br.hidden = false; br.textContent = q.rows.map(r => r[0] + ' — ' + ntMoney(r[1])).join('\n'); br.style.whiteSpace = 'pre-line';
@@ -6572,8 +6596,11 @@ var PF = (function(){
   // студий). Что не пришло — добираем из CloudStorage.
   // Один запрос /me отдаёт и контакты для автоподстановки, и роль в студии.
   async function prefillContact(){
+    const forTenant = TENANT_ID;
+    MY_PCT = 0;   // скидка прошлой площадки к этой не относится
     try{
       const me = await api('GET', '/me');
+      if(TENANT_ID === forTenant){ setMyPct(me); if(MY_PCT) renderAll(); }
       if(me && me.lastName && !nameInput.value.trim()) nameInput.value = me.lastName;
       if(me && me.lastPhone && phoneIsBlank()) PF.setValue(phoneInput, me.lastPhone);
       validateForm();
@@ -6694,6 +6721,7 @@ var PF = (function(){
         row('Гостей', esc(state.people), true) +
         row('Дополнительно', esc(equipLine)) +
         row('Контакт', `${esc(nameInput.value.trim())}<br>${esc(phoneInput.value.trim())}`) +
+        row('Ваша скидка', booking.clientDiscountPct && booking.discountPct == null ? '−' + esc(booking.clientDiscountPct) + '%' : '', true) +
         row('Итого', `${esc(booking.price)} ${CUR}`, true);
 
       const tgNote = document.getElementById('successTgNote');
@@ -6851,9 +6879,11 @@ var PF = (function(){
       hideVerifyStep();
       if(verifyPurpose === 'booking'){
         panel.dataset.open='true';
+        await loadMyPct();   // вошёл только сейчас — личная скидка раньше была неизвестна
         await submitBooking();
       } else {
         overlay.dataset.open='false';
+        if(TENANT_ID) loadMyPct();
       }
     } catch(e){
       verifyError.textContent = e.message;
@@ -6993,9 +7023,11 @@ var PF = (function(){
         hideVerifyStep();
         if(verifyPurpose === 'booking'){
           panel.dataset.open = 'true';
+          await loadMyPct();
           await submitBooking();
         } else {
           overlay.dataset.open = 'false';
+          if(TENANT_ID) loadMyPct();
         }
         return;
       }
@@ -7312,6 +7344,7 @@ var PF = (function(){
     clearPhoneToken();
     clearBookingDraft();
     updateAuthUI();
+    if(MY_PCT){ MY_PCT = 0; renderPanelPrice(); renderSummary(); }
     favForget();
     closeProfile();
   });
@@ -7792,7 +7825,7 @@ var PF = (function(){
     rsRenderSum();
   }
   // Стоимость брони на новом времени — как считает сервер (тарифы по минутам, гости,
-  // скидка «горящего» окна); у пакета цена не меняется.
+  // скидки); у пакета цена не меняется.
   function rsNewPrice(date, start, end){
     const b = RS.booking;
     if(b.packageHours != null) return Number(b.price);
@@ -7812,14 +7845,14 @@ var PF = (function(){
     }
     total += gpCharge(ph.guestPricing, b.people || 1, hours);
     total = total * (100 - fullDayPct(ph, hours)) / 100;
-    total += extrasCharge(Array.isArray(b.equipment) ? b.equipment : [], hours);
-    total = +total.toFixed(2);
+    const extras = extrasCharge(Array.isArray(b.equipment) ? b.equipment : [], hours);
+    let lmPct = 0;
     const lm = RS.cfg && RS.cfg.lastminute;
     if(lm && lm.enabled){
       const pct = Math.round(Number(lm.pct)), h = hoursUntilIn(RS.tz, date, start);
-      if(pct >= 1 && pct <= 90 && Number(lm.hours) >= 1 && h >= 0 && h <= Number(lm.hours)) total = +(total * (100 - pct) / 100).toFixed(2);
+      if(pct >= 1 && pct <= 90 && Number(lm.hours) >= 1 && h >= 0 && h <= Number(lm.hours)) lmPct = pct;
     }
-    return total;
+    return withDiscounts(total, extras, lmPct, b.clientDiscountPct || 0).price;   // личная — та, что была при брони
   }
   // Цена на выбранном новом времени. Сервер уже назвал другую, и клиент её
   // увидел (409 PRICE_CHANGED) — для этого же выбора показываем её.
