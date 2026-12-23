@@ -4411,6 +4411,9 @@ var PF = (function(){
   function factTile(label, valueHtml){
     return '<div class="fact-tile"><small>'+esc(label)+'</small><b>'+valueHtml+'</b></div>';
   }
+  // Выбор цели на запуске скрыт (флажок платформы purposeChoice). Цена и условия приходят в
+  // единственной включённой цели; саму цель клиенту не показываем и не называем.
+  function purposeChoiceOn(){ return !!(STUDIO_CFG && STUDIO_CFG.features && STUDIO_CFG.features.purposeChoice); }
   function hallPurposeList(h){ return Array.isArray(h && h.purposes) ? h.purposes : []; }
   // Зеркало lib/rules.js purposeOf: без кода — первое АКТИВНОЕ (деактивиро-
   // ванное не может быть выбором по умолчанию), по коду — как есть.
@@ -4653,8 +4656,9 @@ var PF = (function(){
     }
     // Цены всех назначений тоже участвуют: у зала «от» — это самая дешёвая
     // цель аренды, а не базовая ставка, которой может не быть ни у одной.
-    var variants = hallPurposeList(h).length
-      ? hallPurposeList(h).map(function(p){ return purposeHall(h, p.code); })
+    var active = hallPurposeList(h).filter(function(p){ return p.active !== false; });
+    var variants = active.length
+      ? active.map(function(p){ return purposeHall(h, p.code); })
       : [h];
     var rates = [];
     var perGuest = [];
@@ -5540,14 +5544,15 @@ var PF = (function(){
     var list = hallPurposeList(hall);
     var cur = purposeOf(hall, state.purpose);
     var sub = document.getElementById('hallPurposeSubtitle');
-    row.hidden = !list.length;
+    var choice = list.length > 0 && purposeChoiceOn();
+    row.hidden = !choice;
     var curIdx = cur ? HALL_PURPOSE_ORDER.indexOf(cur.code) : -1;
     // Плашка и кнопки живут между перерисовками: смена цели только двигает
     // плашку и перекрашивает значки, поэтому переход идёт непрерывно, даже
     // если тапнуть ещё раз на лету. Пересобираем ряд лишь для другого
     // пространства.
     var sameHall = row.dataset.hall === String(hall.id) && row.querySelector('.pr-thumb');
-    if(!list.length){
+    if(!choice){
       row.innerHTML = '';
       delete row.dataset.hall;
     } else if(!sameHall){
@@ -5564,7 +5569,7 @@ var PF = (function(){
         btn.addEventListener('click', function(){ haptic('light'); selectPurpose(btn.dataset.code); });
       });
     }
-    if(list.length){
+    if(choice){
       var thumb = row.querySelector('.pr-thumb');
       thumb.hidden = curIdx < 0;
       var pos = 'translateX(' + Math.max(curIdx, 0) * 100 + '%)';
@@ -5581,7 +5586,7 @@ var PF = (function(){
       });
     }
     if(sub){
-      sub.hidden = !list.length;
+      sub.hidden = !choice;
     }
     renderHallPrice(hall);
     // Оснащение цели (0055): позиции каталога (порядок — как в каталоге:
@@ -5598,7 +5603,7 @@ var PF = (function(){
     box.dataset.collapsed = 'false';   // маска — только когда есть «Показать всё» (ставит apply ниже)
     if(!lines.length){ box.innerHTML = ''; return; }
     var hiddenN = lines.length - INCLUDED_COLLAPSED;
-    box.innerHTML = '<div class="section-label">Оснащение для ' + esc(HALL_PURPOSE_GEN[cur.code] || 'аренды') + '</div>' +
+    box.innerHTML = '<div class="section-label">' + (choice ? 'Оснащение для ' + esc(HALL_PURPOSE_GEN[cur.code] || 'аренды') : 'Что входит в аренду') + '</div>' +
       '<div class="feat-grid">' + lines.map(function(x){
         return '<div class="feat" data-on="true"><span class="feat-label">' + esc(x.label) +
           (Number.isInteger(x.qty) && x.qty > 0 ? ' <span class="feat-qty">· ' + x.qty + ' шт.</span>' : '') + '</span></div>';
@@ -6660,7 +6665,7 @@ var PF = (function(){
         : 'Оплата напрямую площадке.';
       const row = (a, b, mono) => b ? '<div class="sx-row"><span>' + a + '</span><b' + (mono ? ' class="num"' : '') + '>' + b + '</b></div>' : '';
       document.getElementById('successDetail').innerHTML =
-        row('Пространство', esc(currentHall().name) + (booking.purpose && HALL_PURPOSE_RU[booking.purpose] ? ' · ' + esc(HALL_PURPOSE_RU[booking.purpose]) : '')) +
+        row('Пространство', esc(currentHall().name) + (purposeChoiceOn() && booking.purpose && HALL_PURPOSE_RU[booking.purpose] ? ' · ' + esc(HALL_PURPOSE_RU[booking.purpose]) : '')) +
         (nHall
           ? row('Даты', `${esc(ntHuman(N.in))} — ${esc(ntHuman(N.out))} · ${nQ.n} ${ntWord(nQ.n)}`) +
             row('Время', `заезд с ${ntHm(booking.start)}, выезд до ${ntHm(booking.end)}`)
@@ -7369,7 +7374,7 @@ var PF = (function(){
       </div>
       ${b.studioName ? '<div class="booking-studio">'+esc(b.studioName)+(b.studioCity ? ' · '+esc(b.studioCity) : '')+'</div>' : ''}
       ${b.address ? '<div class="booking-address">'+esc(b.address)+'</div>' : ''}
-      <div class="booking-meta">${esc(hall)}${b.purpose && HALL_PURPOSE_RU[b.purpose] ? ' · ' + esc(HALL_PURPOSE_RU[b.purpose]) : ''} · ${b.endDate ? 'заезд с ' + minutesToLabel(b.start) + ', выезд до ' + minutesToLabel(b.end) : minutesToLabel(b.start) + '–' + minutesToLabel(b.end)} · ${esc(b.people)} чел.</div>
+      <div class="booking-meta">${esc(hall)}${b.purposeLabel ? ' · ' + esc(b.purposeLabel) : ''} · ${b.endDate ? 'заезд с ' + minutesToLabel(b.start) + ', выезд до ' + minutesToLabel(b.end) : minutesToLabel(b.start) + '–' + minutesToLabel(b.end)} · ${esc(b.people)} чел.</div>
       ${exLine(b.equipment) ? '<div class="booking-meta">Допы: '+esc(exLine(b.equipment))+'</div>' : ''}
       <div class="booking-price">${esc(b.price)} ${CUR}</div>
     `;
@@ -7510,7 +7515,8 @@ var PF = (function(){
       state.dates = buildDatesForMonthWindow(new Date(ps.date + 'T00:00:00'));
     }
     // Назначение, под которое поиск нашёл окно: у него своя вместимость, минимум и цена.
-    openHall(hall.id, ps.purpose && purposeOf(hall, ps.purpose) ? ps.purpose : null);   // сетка 7 дней по этому пространству — окно дат уже верное
+    const psPurpose = ps.purpose ? purposeOf(hall, ps.purpose) : null;
+    openHall(hall.id, psPurpose && psPurpose.active !== false ? psPurpose.code : null);   // сетка 7 дней по этому пространству — окно дат уже верное
     if(Number.isInteger(ps.people) && ps.people > 0){
       state.people = Math.min(ps.people, pricingHall().capacity);
     }
