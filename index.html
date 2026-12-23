@@ -3031,6 +3031,13 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .sheet-grip{margin:-12px -20px 0;padding:12px 0 24px;}
 .sheet-grip span{height:4px;border-radius:2px;background:var(--line-strong);opacity:1;}
 .panel-title{margin-bottom:16px;font:500 26px/1.15 var(--f);letter-spacing:-.015em;}
+/* шапка подтверждения брони: ручка, стрелка назад и заголовок не уезжают при прокрутке */
+#panel{padding-top:0;scroll-padding-top:84px;}
+.panel-head{position:sticky;top:0;z-index:2;margin:0 -20px;padding:0 20px;background:var(--raised);}
+.panel-head .sheet-grip{margin:0 -20px;padding:12px 0 8px;}
+.panel-head-row{display:flex;align-items:center;gap:4px;padding-bottom:8px;}
+.panel-head .back-btn{margin-left:-12px;flex:none;}
+.panel-head .panel-title{flex:1;min-width:0;margin:0;padding:10px 0;font-size:20px;line-height:1.2;}
 .panel-summary{margin-bottom:24px;padding:0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;}
 .panel-summary-row,.panel-summary-row + .panel-summary-row{padding:14px 0;gap:16px;border-top:0;border-bottom:1px solid var(--line);}
 .panel-summary-row .ps-value{font:400 14px/1.4 var(--f);}
@@ -3407,8 +3414,14 @@ a.btn-primary.call-go{gap:10px;}
 
 <div class="overlay" id="overlay"></div>
 <div class="panel" id="panel">
-  <div class="sheet-grip" id="panelGrip" aria-hidden="true"><span></span></div>
-  <div class="panel-title">Подтверждение брони</div>
+  <!-- Шапка прилипает к верху шторки: стрелка назад видна при любой прокрутке. -->
+  <div class="panel-head">
+    <div class="sheet-grip" id="panelGrip" aria-hidden="true"><span></span></div>
+    <div class="panel-head-row">
+      <button class="back-btn" id="panelBackBtn" type="button" aria-label="Назад">←</button>
+      <div class="panel-title">Подтверждение брони</div>
+    </div>
+  </div>
   <div class="panel-summary">
     <div class="panel-summary-row"><span class="ps-label">Пространство</span><span class="ps-value" id="psHall"></span></div>
     <div class="panel-summary-row"><span class="ps-label">Дата</span><span class="ps-value" id="psDate"></span></div>
@@ -6380,6 +6393,7 @@ var PF = (function(){
   });
   overlay.addEventListener('click', closePanel);
   document.getElementById('cancelBtn').addEventListener('click', closePanel);
+  document.getElementById('panelBackBtn').addEventListener('click', closePanel);
 
   // Шторка утягивается вниз за «ручку» и за заголовок: следует за пальцем
   // (или мышью), на отпускании либо уезжает и закрывается, либо возвращается.
