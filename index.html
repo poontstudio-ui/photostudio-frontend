@@ -1735,168 +1735,6 @@ body{
 /* Фото не загрузилось (файл удалён, сбой CDN): вместо пустого белого блока —
    нейтральная подложка того же размера; у карточки пространства — штриховка. */
 img.img-broken{visibility:hidden;background:var(--surface-2);}
-/* Страница пространства — по макету предпросмотра в кабинете: крупное фото
-   сверху (следующее выглядывает справа — видно, что листается), название и
-   «студия · адрес», цели аренды карточками с ценой, факты и цена на
-   подложках. Палитра прежняя, светлая. */
-.hall-hero{position:relative;}
-.hall-info-head{margin-bottom:14px;}
-.hall-info-main{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;}
-.hall-info-main .amenity-chips{margin-top:0;gap:6px;}
-.hall-info-main .amenity-chips .chip{font-size:var(--fs-xs);padding:5px 9px;}
-.hall-info-title{
-  font-family:var(--f);
-  font-weight:700;
-  font-size:var(--fs-xl);
-  line-height:1.2;
-  min-width:0;
-  overflow-wrap:anywhere;
-}
-.hall-info-sub{font-size:var(--fs-sm);color:var(--text-2);margin-top:3px;}
-.hall-info-sub:empty{display:none;}
-/* Выбор цели аренды: сегментированный переключатель в виде «таблетки» —
-   только значки, четыре равных сегмента. Выбранный подсвечен плашкой,
-   которая плавно переезжает на новое место; не заведённое владельцем назначение
-   видно серым и не нажимается. Название выбранного — строкой под ним. */
-.purpose-row{
-  position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:4px;overflow:hidden;
-  background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-pill);
-  margin-bottom:8px;
-}
-.purpose-row[hidden]{display:none;}
-.pr-thumb{
-  position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px) / 4);
-  background:var(--surface);border-radius:var(--r-pill);box-shadow:0 1px 3px rgba(20,22,28,.16);
-  transition:transform .55s cubic-bezier(.45,.05,.25,1);pointer-events:none;will-change:transform;
-}
-@media (prefers-reduced-motion:reduce){ .pr-thumb{transition:none;} }
-.purpose-btn{
-  position:relative;z-index:1;display:flex;align-items:center;justify-content:center;
-  height:42px;border:none;background:none;border-radius:var(--r-pill);padding:0;cursor:pointer;
-  color:var(--text-2);transition:color .3s ease;touch-action:manipulation;
-}
-.purpose-btn svg{width:22px;height:22px;}
-.purpose-btn[data-on="true"]{color:var(--accent-dark);}
-.purpose-btn:disabled{color:var(--text-3);opacity:.5;cursor:not-allowed;}
-.purpose-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
-.hall-purpose-subtitle{font-size:var(--fs-md);font-weight:600;color:var(--text-2);margin:0 0 14px 4px;}
-.hall-purpose-subtitle[hidden]{display:none;}
-.hall-price{margin-top:18px;}
-.hall-price[hidden]{display:none;}
-.price-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;display:flex;flex-direction:column;gap:6px;}
-.price-big{font-size:var(--fs-lg);font-weight:700;font-variant-numeric:tabular-nums;}
-.price-big small{font-size:var(--fs-sm);font-weight:500;color:var(--text-2);}
-.price-card p{margin:0;font-size:var(--fs-sm);color:var(--text-2);}
-.price-line{display:flex;align-items:center;justify-content:space-between;gap:12px;}
-.price-why{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--line);}
-.price-why[hidden]{display:none;}
-.info-btn{flex:none;width:26px;height:26px;border-radius:50%;border:1.5px solid var(--line-strong);background:var(--surface);color:var(--text-2);
-  font:italic 600 13px/1 Georgia,'Times New Roman',serif;cursor:pointer;display:grid;place-items:center;padding:0;touch-action:manipulation;}
-.info-btn[data-on="true"]{border-color:var(--accent);background:var(--accent-bg);color:var(--accent-dark);}
-.info-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
-.price-tiers{display:flex;flex-wrap:wrap;gap:6px;}
-.price-tiers span{font-size:var(--fs-xs);background:var(--bg);border-radius:var(--r-pill);padding:3px 9px;color:var(--text-2);font-variant-numeric:tabular-nums;}
-.price-tiers b{color:var(--text);}
-.purpose-includes{margin-top:18px;}
-.feat-qty{color:var(--text-3);white-space:nowrap;}
-.purpose-includes[hidden]{display:none;}
-.purpose-includes ul{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;}
-.purpose-includes li{font-size:var(--fs-sm);color:var(--text-2);display:flex;gap:8px;align-items:baseline;}
-.purpose-includes li::before{content:'✓';color:var(--text-2);font-size:var(--fs-xs);}
-/* Факты — плитки на подложке: мелкая подпись над крупным значением. Колонок
-   столько же, сколько фактов (для четырёх — 2×2), чтобы не оставалось
-   одиноких плиток в последней строке. */
-.hall-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 8px;}
-.hall-facts[data-n="1"]{grid-template-columns:minmax(0,1fr);}
-.hall-facts[data-n="2"],.hall-facts[data-n="4"]{grid-template-columns:repeat(2,minmax(0,1fr));}
-.fact-tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:9px 12px;min-width:0;}
-.fact-tile small{display:block;font-size:var(--fs-sm);color:var(--text-2);}
-.fact-tile b{display:block;font-size:var(--fs-lg);font-weight:700;line-height:1.3;margin-top:1px;font-variant-numeric:tabular-nums;}
-/* Остальное (ставка, тип, потолок, этаж) — не то, что клиент сравнивает
-   между целями аренды, поэтому просто справочная строка без иконок. */
-.hall-facts-extra{font-size:var(--fs-xs);color:var(--text-2);margin-bottom:4px;}
-.hall-facts-extra:empty{display:none;}
-.amenity-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
-.amenity-chips .chip{font-size:var(--fs-sm);line-height:1;padding:6px 10px;border-radius:var(--r-pill);
-  background:var(--surface);border:1px solid var(--line);color:var(--text);}
-.amenity-chips:empty{display:none;}
-.hall-soon{font-size:var(--fs-sm);color:var(--text-3);margin-top:12px;line-height:1.5;}
-
-/* ---------- Описание зала: текст, «включено в бронь», аккордеон ---------- */
-/* Свёрнутый текст описания — четыре строки с «Читать далее». line-clamp
-   вместо обрезки по символам: рвать текст на полуслове в вёрстке незачем,
-   а сколько влезет — знает сам браузер. */
-.hall-tours{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0;}
-.hall-tours[hidden]{display:none;}
-.hall-tour{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid var(--line);border-radius:var(--r-pill);
-  background:var(--surface);color:var(--accent);font:inherit;font-size:var(--fs-sm);font-weight:600;cursor:pointer;text-decoration:none;}
-.hall-tour svg{width:15px;height:15px;}
-.hall-about{margin-top:14px;}
-.hall-about[hidden]{display:none;}
-.hall-about-text{
-  font-size:var(--fs-md);color:var(--text-2);line-height:1.5;white-space:pre-line;
-  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;
-}
-.hall-about[data-open="true"] .hall-about-text{-webkit-line-clamp:unset;overflow:visible;}
-.hall-about-more{
-  background:none;border:none;padding:4px 0 0;cursor:pointer;
-  font-family:inherit;font-size:var(--fs-sm);font-weight:600;color:var(--text);
-  text-decoration:underline;
-}
-.hall-about-more[hidden]{display:none;}
-
-.hall-included{margin-top:18px;}
-.hall-included[hidden]{display:none;}
-/* auto-fit, а не жёсткие две колонки: на узком экране длинная подпись
-   («Гримёрное зеркало») иначе переносится в три строки внутри своей ячейки. */
-/* Свёрнутый список: последняя видимая строка приглушена — намёк, что дальше есть ещё.
-   Именно прозрачностью строк, а не маской: маска не умеет плавно исчезать и мигала при раскрытии. */
-.feat[data-tail]{transition:opacity .28s ease-out;}
-[data-collapsed="true"] .feat[data-tail]{opacity:.45;}
-@media (prefers-reduced-motion:reduce){.feat[data-tail]{transition:none;}}
-.feat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px 12px;margin-top:10px;}
-.feat{display:flex;align-items:baseline;gap:8px;font-size:var(--fs-sm);line-height:1.35;}
-/* без этого display:flex перебивает атрибут hidden и свёрнутые пункты
-   остаются видны — та же ловушка, что уже ловили на .time-search */
-.feat[hidden]{display:none;}
-/* Чего в зале нет — в аккордеоне тем гасим и зачёркиваем: «нет звукоизоляции»
-   клиенту важно узнать до брони. В «Пространство и удобства» отсутствующее не выводится. */
-.feat[data-on="false"]{color:var(--text-3);}
-.feat[data-on="false"] .feat-label{text-decoration:line-through;}
-.feat-more{
-  background:none;border:none;padding:10px 0 0;cursor:pointer;
-  font-family:inherit;font-size:var(--fs-sm);font-weight:600;color:var(--text);
-  text-decoration:underline;
-}
-.feat-more[hidden]{display:none;}
-
-.hall-accordion{margin-top:18px;}
-.hall-accordion[hidden]{display:none;}
-.acc-item{border-top:1px solid var(--line);}
-.acc-item:last-child{border-bottom:1px solid var(--line);}
-.acc-head{
-  width:100%;display:flex;align-items:center;gap:12px;
-  padding:15px 2px;background:none;border:none;cursor:pointer;
-  color:var(--text);font-family:var(--f);font-weight:600;font-size:var(--fs-lg);text-align:left;
-}
-.acc-icon{flex:0 0 auto;width:22px;height:22px;color:var(--text-2);}
-.acc-title{flex:1 1 auto;min-width:0;}
-.acc-caret{flex:0 0 auto;color:var(--text-2);font-size:var(--fs-md);transition:transform .18s ease;}
-.acc-item[data-open="true"] .acc-caret{transform:rotate(180deg);}
-/* Плавное раскрытие без вычисления пикселей в JS: .acc-body — грид-строка
-   0fr↔1fr (сама подстраивается под любую высоту контента), .acc-body-inner
-   стрижёт содержимое, пока строка сжата. Паддинг — на отдельном
-   .acc-body-content, а не на .acc-body-inner: паддинг всегда часть
-   собственного размера бокса, даже у overflow:hidden с нулевой высотой —
-   если повесить его прямо на .acc-body-inner, строка не сожмётся в ноль
-   (останется щель = паддингу). */
-.acc-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .25s ease;}
-.acc-item[data-open="true"] .acc-body{grid-template-rows:1fr;}
-.acc-body-inner{overflow:hidden;min-height:0;}
-.acc-body-content{padding:0 2px 16px 34px;}
-.acc-text{font-size:var(--fs-md);color:var(--text-2);line-height:1.5;white-space:pre-line;}
-.acc-text + .feat-grid,.acc-fact + .acc-text,.acc-fact + .feat-grid{margin-top:12px;}
-.acc-fact{font-size:var(--fs-sm);color:var(--text-2);line-height:1.4;}
 .studio-map-addr{font-size:var(--fs-sm);color:var(--text-2);margin-bottom:6px;}
 .studio-map{position:relative;z-index:0;isolation:isolate;width:100%;aspect-ratio:16/10;border-radius:var(--r-md);overflow:hidden;background:var(--surface-2);border:1px solid var(--line);}
 /* Ночная тема: плитки Яндекс.Карт инвертируем (у API 2.1 своей тёмной темы нет);
@@ -1924,17 +1762,6 @@ img.img-broken{visibility:hidden;background:var(--surface-2);}
   background:var(--surface-2);z-index:15;
 }
 .catalog-map[hidden]{display:none;}
-.hall-packages{margin-top:12px;}
-.hall-packages:not([hidden]){display:block;}
-.hall-packages .pkg-title{font-size:var(--fs-xs);color:var(--text-2);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;}
-.hall-packages .pkg-row{display:flex;flex-wrap:wrap;gap:8px;}
-.pkg-chip{
-  border:1px solid var(--line-strong);background:var(--surface);
-  border-radius:var(--r-sm);padding:9px 12px;cursor:pointer;font-size:var(--fs-sm);
-  display:flex;flex-direction:column;gap:2px;min-width:84px;
-}
-.pkg-chip b{font-family:var(--f-mono);font-weight:600;font-size:var(--fs-md);color:var(--accent);}
-.pkg-chip[data-active="true"]{border-color:var(--accent);background:var(--accent-dim);}
 /* ---------- Сетка занятости: столбцы = залы (или дни), строки = часы ---------- */
 .grid-scroll{
   overflow-x:auto;
@@ -2659,6 +2486,7 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .catalog-head,.header,.bookings-header{position:sticky;top:0;z-index:12;height:var(--bar-h);padding:0 12px 0 20px;gap:0;flex:none;box-sizing:border-box;background:var(--bg);border-bottom:1px solid var(--line);}
 .head-actions{gap:0;margin-left:0;}
 .header .icon-btn{margin:0;width:44px;height:44px;}
+.header .icon-btn[hidden]{display:none;}
 .header .back-btn,.bookings-header .back-btn{margin-left:-12px;flex:none;}
 .catalog-head-title{padding:12px 20px 16px;font:500 30px/1.15 var(--f);letter-spacing:-.015em;}
 .catalog-topbar{padding:0 20px;}
@@ -2742,12 +2570,11 @@ input[type="checkbox"]{accent-color:var(--accent);}
    Один ритм на всю страницу, все отступы берутся отсюда:
    --gap-block — между блоками, --gap — от заголовка до содержимого и между его частями,
    --gap-text — между строками одного текста. Заголовки блоков и названия пространств — 20px,
-   пояснения — 14px, цены и подписи — моноширинные. Страница пространства живёт по своим отступам. */
+   пояснения — 14px, цены и подписи — моноширинные. По тем же отступам живёт страница пространства. */
 .main-view{--gap-block:40px;--gap:16px;--gap-text:6px;}
 .main-view[data-hall="true"] .studio-head{display:none;}
 .studio-head{padding:20px 20px 0;}
-.studio-head-row{display:flex;align-items:flex-start;gap:var(--gap);}
-.brand-name{flex:1 1 0;min-width:0;overflow-wrap:anywhere;font:500 30px/1.2 var(--f);letter-spacing:-.015em;}
+.brand-name{overflow-wrap:anywhere;font:500 30px/1.2 var(--f);letter-spacing:-.015em;}
 .brand-sub{margin-top:var(--gap-text);font-size:14px;line-height:1.45;color:var(--text-2);}
 .brand-sub:empty{display:none;}
 /* пространства: подпись блока тихая, главное — фото и название */
@@ -2768,22 +2595,20 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .hall-card-meta{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:var(--gap-text);}
 .hall-card-sub{min-width:0;font-size:14px;line-height:1.4;color:var(--text-2);}
 .hall-card-rate{flex:none;font:400 13px/1.4 var(--f-mono);white-space:nowrap;}
-/* когда свободно, сетка времени, карта */
-.main-view:not([data-hall="true"]) :is(#dateSection,#studioMapWrap){padding-top:var(--gap-block);}
-.main-view:not([data-hall="true"]) #dateLabel{margin-bottom:8px;}      /* у строки месяцев свой воздух сверху: она высотой под палец */
-.main-view:not([data-hall="true"]) .month-row{margin-bottom:var(--gap);}
-.main-view:not([data-hall="true"]) .date-row{padding-bottom:0;}
-.main-view:not([data-hall="true"]) .grid-section{padding-top:calc(var(--gap) - 8px);}      /* ещё 8 — в прилипающей шапке сетки */
-.main-view:not([data-hall="true"]) .repeat-hint{margin:8px 0;}
-.main-view:not([data-hall="true"]) .timeline-legend{margin-top:var(--gap);}
-.main-view:not([data-hall="true"]) #studioMapWrap .section-label{margin-bottom:var(--gap-text);}
-.main-view:not([data-hall="true"]) .studio-map-addr{font-size:14px;line-height:1.45;}
-.main-view[data-hall="true"] :is(#dateSection,#nightlySection,#studioMapWrap){padding-top:56px;}
-.main-view[data-hall="true"] .month-chip{font-size:16px;}
-/* ---------- пространство ---------- */
+/* когда свободно и время брони, сетка времени, карта — общие для площадки и пространства */
+.main-view :is(#dateSection,#nightlySection,#studioMapWrap){padding-top:var(--gap-block);}
+.main-view #dateLabel{margin-bottom:8px;}      /* у строки месяцев свой воздух сверху: она высотой под палец */
+.main-view .month-row{margin-bottom:0;}
+.main-view .date-row{margin-top:var(--gap);padding-bottom:0;}      /* в пространстве строки дней нет — дни в шапке сетки */
+.main-view .grid-section{padding-top:calc(var(--gap) - 8px);}      /* ещё 8 — в прилипающей шапке сетки */
+.main-view .repeat-hint{margin:8px 0;}
+.main-view .timeline-legend{margin-top:var(--gap);}
+/* ---------- пространство ----------
+   Тот же ритм, что у площадки: --gap-block, --gap, --gap-text. Текст, который читают, — 16px,
+   подписи и пояснения — 14px, числа — моноширинные. */
 #hallInfoSection{padding-top:0;}
 /* Фото прилипает под верхней панелью, описание (.hall-sheet) наезжает на него и закрывает. */
-.hall-hero{margin:0 -20px;}
+.hall-hero{position:relative;margin:0 -20px;}
 .hall-hero[data-photos="true"]{position:sticky;top:var(--bar-h);height:calc(min(100vw,430px)*320/390);}
 .hall-photos-gallery{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;background:var(--hover);
   scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;}
@@ -2795,66 +2620,117 @@ input[type="checkbox"]{accent-color:var(--accent);}
   .hall-photos-gallery[data-many="true"]{cursor:grab;}
   .hall-photos-gallery[data-drag="true"]{cursor:grabbing;scroll-snap-type:none;}
 }
-.hall-sheet{position:relative;z-index:1;margin:0 -20px;padding:32px 20px 0;background:var(--bg);}
-.hall-tours{margin:12px 20px 0;}
+.hall-tours{display:flex;flex-wrap:wrap;gap:8px;margin:var(--gap) 20px 0;}
+.hall-tours[hidden]{display:none;}
+.hall-tour{display:inline-flex;align-items:center;gap:8px;min-height:44px;box-sizing:border-box;padding:0 14px;border:1px solid var(--line-strong);border-radius:var(--r-ctl);
+  color:var(--text);font:500 14px/1.2 var(--f);text-decoration:none;cursor:pointer;}
+.hall-tour svg{width:15px;height:15px;}
 .hall-hero[data-photos="true"] .hall-tours{position:absolute;left:16px;bottom:16px;margin:0;}
-.hall-tour{min-height:44px;box-sizing:border-box;padding:0 14px;gap:8px;border-color:var(--line-strong);border-radius:var(--r-ctl);color:var(--text);font-weight:500;}
 .hall-hero[data-photos="true"] .hall-tour{border:0;background:var(--raised);}
 .hall-count{position:absolute;right:16px;bottom:16px;padding:6px 10px;border-radius:6px;background:var(--raised);font:400 12px/1.3 var(--f-mono);pointer-events:none;}
 .hall-count[hidden]{display:none;}
-.hall-info-head{margin:0;}
-.hall-hero[data-photos="false"] + .hall-sheet{padding-top:12px;}
-.hall-info-title{font:500 32px/1.15 var(--f);letter-spacing:-.02em;}
-.hall-info-sub{margin-top:10px;font-size:16px;line-height:1.45;}
-.hall-purpose-subtitle{margin:32px 0 12px;font-size:14px;font-weight:400;}
-.purpose-row{padding:3px;margin:0;border-color:var(--line-strong);border-radius:var(--r-ctl);background:none;}
-.pr-thumb{top:3px;bottom:3px;left:3px;width:calc((100% - 6px) / 4);border-radius:7px;background:var(--accent);box-shadow:none;transition-duration:.3s;}
-.purpose-btn{height:46px;border-radius:7px;font:500 14px/1 var(--f);letter-spacing:-.01em;color:var(--text);}
+/* название, адрес, цель, факты */
+.hall-sheet{position:relative;z-index:1;margin:0 -20px;padding:20px 20px 0;background:var(--bg);}
+.hall-info-title{overflow-wrap:anywhere;font:500 30px/1.2 var(--f);letter-spacing:-.015em;}
+.hall-info-main .amenity-chips{display:flex;flex-wrap:wrap;gap:var(--gap-text);margin-top:var(--gap-text);}
+.hall-info-main .amenity-chips[hidden],.hall-info-main .amenity-chips:empty{display:none;}
+.amenity-chips .chip{padding:5px 9px;border:1px solid var(--line-strong);border-radius:var(--r-sm);font-size:12px;line-height:1;}
+.hall-info-sub{margin-top:var(--gap-text);font-size:14px;line-height:1.45;color:var(--text-2);}
+.hall-info-sub:empty{display:none;}
+.hall-purpose-subtitle{margin:24px 0 12px;font-size:14px;line-height:1.45;color:var(--text-2);}
+.hall-purpose-subtitle[hidden]{display:none;}
+/* цели: плашка плавно переезжает на выбранную; не заведённая владельцем — серая и не нажимается */
+.purpose-row{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:3px;overflow:hidden;border:1px solid var(--line-strong);border-radius:var(--r-ctl);}
+.purpose-row[hidden]{display:none;}
+.pr-thumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px) / 4);border-radius:7px;background:var(--accent);
+  transition:transform .3s cubic-bezier(.45,.05,.25,1);pointer-events:none;will-change:transform;}
+@media (prefers-reduced-motion:reduce){.pr-thumb{transition:none;}}
+.purpose-btn{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;height:46px;padding:0;border:0;border-radius:7px;background:none;
+  font:500 14px/1 var(--f);letter-spacing:-.01em;color:var(--text);transition:color .3s ease;touch-action:manipulation;cursor:pointer;}
 .purpose-btn[data-on="true"]{color:var(--on-accent);}
-.purpose-btn:disabled{color:var(--text-3);opacity:1;}
-.hall-facts{gap:16px;margin:32px 0 0;padding:20px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);}
-.hall-facts:empty{display:none;}
-.fact-tile{padding:0;border:0;border-radius:0;background:none;}
-.fact-tile small,.nt-times small{font-size:14px;color:var(--text-2);}
-.fact-tile b{margin-top:6px;font:500 18px/1.3 var(--f-mono);letter-spacing:-.02em;}
-.hall-facts-extra{margin:20px 0 0;font-size:16px;line-height:1.5;}
+@media (max-width:350px){.purpose-btn{font-size:13px;}}
+.purpose-btn:disabled{color:var(--text-3);cursor:not-allowed;}
+.purpose-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+/* Цена и факты одной сеткой в две колонки, с теми же линиями, что у списков ниже.
+   .hall-price и .hall-facts своих коробок не создают: все плитки — в общей сетке, пояснение — под ней. */
+.hall-key{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--gap);margin-top:24px;border-top:1px solid var(--line);}
+.hall-price,.hall-facts{display:contents;}
+.fact-tile{position:relative;min-width:0;padding:12px 0;border-bottom:1px solid var(--line);}
+.fact-tile small{display:block;font-size:14px;line-height:1.45;color:var(--text-2);}
+.fact-tile b{display:block;margin-top:4px;font:500 16px/1.3 var(--f-mono);letter-spacing:-.02em;}
+.price-tile{padding-right:40px;}
+.price-tile .info-btn{position:absolute;right:0;top:50%;margin-top:-16px;}
+/* фактов чётное число — цена на всю ширину, чтобы не осталось одинокой плитки */
+.hall-key:has(.hall-facts:is([data-n="2"],[data-n="4"])) .price-tile{grid-column:1 / -1;}
+.hall-facts-extra{margin-top:var(--gap);font-size:14px;line-height:1.45;color:var(--text-2);}
 .hall-facts-extra:empty{display:none;}
-.hall-price,.purpose-includes,.hall-included,.hall-about,.hall-packages,.hall-accordion{margin-top:56px;}
-.main-view[data-hall="true"] .section-label,.hall-packages .pkg-title{margin-bottom:16px;font:500 22px/1.25 var(--f);letter-spacing:-.015em;}
-.price-card{padding:20px;gap:8px;border-color:var(--line-strong);background:none;}
-.price-big{font:500 26px/1.2 var(--f-mono);letter-spacing:-.02em;}
-.price-big small{font:400 16px/1.2 var(--f);letter-spacing:0;}
-.price-card p{font-size:15px;line-height:1.5;}
-.price-why{gap:8px;padding-top:14px;margin-top:6px;}
-.info-btn{position:relative;width:32px;height:32px;border:1px solid var(--line-strong);background:none;color:var(--text);font:500 14px/1 var(--f-mono);}
+/* блоки описания */
+.purpose-includes,.hall-about,.hall-included,.hall-accordion,.hall-packages{margin-top:var(--gap-block);}
+:is(.hall-price,.purpose-includes,.hall-about,.hall-included,.hall-accordion,.hall-packages)[hidden]{display:none;}
+.price-why{grid-column:1 / -1;order:1;display:flex;flex-direction:column;gap:8px;padding:12px 0;border-bottom:1px solid var(--line);}
+.price-why[hidden]{display:none;}
+.price-why p{margin:0;font-size:14px;line-height:1.45;color:var(--text-2);}
+.info-btn{position:relative;flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--line-strong);border-radius:50%;background:none;color:var(--text);
+  font:500 14px/1 var(--f-mono);cursor:pointer;touch-action:manipulation;}
 .info-btn::after{content:'';position:absolute;inset:-7px;}
 .info-btn[data-on="true"]{border-color:var(--accent);background:var(--accent);color:var(--on-accent);}
-.price-tiers{gap:8px;}
-.price-tiers span{padding:5px 9px;border:1px solid var(--line-strong);border-radius:6px;background:none;font-size:14px;}
-.price-tiers b{font-weight:500;}
+.price-tiers{display:flex;flex-wrap:wrap;gap:8px;}
+.price-tiers span{padding:5px 9px;border:1px solid var(--line-strong);border-radius:6px;font-size:14px;color:var(--text-2);font-variant-numeric:tabular-nums;}
+.price-tiers b{font-weight:500;color:var(--text);}
+/* списки: у первой строки свой воздух сверху, поэтому заголовок к ней ближе */
+:is(.purpose-includes,.hall-included) .section-label{margin-bottom:8px;}
 /* max-content: пока высоту списка ведёт анимация, обычные (auto) строки сжимались бы до min-height и прыгали */
-.feat-grid{grid-auto-rows:max-content;gap:0 20px;margin-top:0;grid-template-columns:repeat(2,minmax(0,1fr));}
-.feat{align-items:center;min-height:52px;padding:10px 0;box-sizing:border-box;border-bottom:1px solid var(--line);font-size:16px;line-height:1.35;}
+.feat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;gap:0 var(--gap);}
+.feat{display:flex;align-items:center;gap:8px;min-height:48px;box-sizing:border-box;padding:8px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.35;}
 .feat:last-child:nth-child(odd){grid-column:1 / -1;}
+.feat[hidden]{display:none;}      /* display:flex перебивает атрибут hidden */
 .feat-label{min-width:0;overflow-wrap:break-word;}
 .feat-qty{color:var(--text-2);white-space:nowrap;}
-.feat-more,.hall-about-more{display:block;min-height:44px;margin-top:8px;padding:8px 0;font:500 16px/1.2 var(--f);text-decoration-color:var(--line-strong);text-underline-offset:4px;}
-.hall-about-text,.acc-text,.acc-fact{font-size:16px;line-height:1.6;}
-.hall-included:not([hidden]) + .hall-accordion{margin-top:40px;}
-.acc-head{min-height:68px;padding:0;gap:16px;font-weight:500;font-size:18px;line-height:1.3;}
-.acc-icon{width:24px;height:24px;color:var(--text);}
+/* чего в пространстве нет — в темах ниже гасим и зачёркиваем: это важно узнать до брони */
+.feat[data-on="false"]{color:var(--text-3);}
+.feat[data-on="false"] .feat-label{text-decoration:line-through;}
+/* Свёрнутый список: последняя видимая строка приглушена — намёк, что дальше есть ещё.
+   Именно прозрачностью строк, а не маской: маска не умеет плавно исчезать и мигала при раскрытии. */
+.feat[data-tail]{transition:opacity .28s ease-out;}
+[data-collapsed="true"] .feat[data-tail]{opacity:.45;}
+@media (prefers-reduced-motion:reduce){.feat[data-tail]{transition:none;}}
+/* высота под палец; нижнее поле кнопки не увеличивает отступ до следующего блока */
+.feat-more,.hall-about-more{display:block;min-height:44px;margin:4px 0 -12px;padding:12px 0;border:0;background:none;color:var(--text);font:500 16px/1.25 var(--f);
+  text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:4px;cursor:pointer;}
+.feat-more[hidden],.hall-about-more[hidden]{display:none;}
+/* свёрнутое описание — четыре строки и «Читать далее» */
+.hall-about-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;font-size:16px;line-height:1.5;color:var(--text-2);white-space:pre-line;}
+.hall-about[data-open="true"] .hall-about-text{-webkit-line-clamp:unset;overflow:visible;}
+/* темы: парковка, свет, правила */
+.acc-item{border-top:1px solid var(--line);}
+.acc-item:last-child{border-bottom:1px solid var(--line);}
+.acc-head{display:flex;align-items:center;gap:var(--gap);width:100%;min-height:60px;padding:0;border:0;background:none;color:var(--text);font:500 16px/1.3 var(--f);text-align:left;cursor:pointer;}
+.acc-icon{flex:none;width:24px;height:24px;}
+.acc-title{flex:1 1 auto;min-width:0;}
+.acc-caret{flex:none;color:var(--text-2);transition:transform .18s ease;}
 .acc-caret::before{width:20px;height:20px;}
-.acc-body-content{padding:0 0 24px 40px;}
+.acc-item[data-open="true"] .acc-caret{transform:rotate(180deg);}
+/* Раскрытие без вычисления пикселей: строка сетки 0fr↔1fr. Поля — на .acc-body-content:
+   на .acc-body-inner они не дали бы строке сжаться в ноль. */
+.acc-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .25s ease;}
+.acc-item[data-open="true"] .acc-body{grid-template-rows:1fr;}
+.acc-body-inner{overflow:hidden;min-height:0;}
+.acc-body-content{padding:0 0 var(--gap) 40px;}
+.acc-text,.acc-fact{font-size:16px;line-height:1.5;color:var(--text-2);}
+.acc-text{white-space:pre-line;}
+.acc-text + .feat-grid,.acc-fact + .acc-text,.acc-fact + .feat-grid{margin-top:12px;}
 .acc-body-content .feat-grid{grid-template-columns:minmax(0,1fr);}
 .acc-body-content .feat{min-height:0;padding:6px 0;border:0;}
 .acc-body-content .feat[data-on="false"]{color:var(--text-2);}
-.hall-packages .pkg-title{text-transform:none;color:var(--text);}
-.pkg-chip{min-height:60px;min-width:96px;padding:10px 14px;gap:4px;justify-content:center;align-items:flex-start;border-radius:var(--r-ctl);background:none;color:var(--text-2);}
-.pkg-chip b{font-weight:500;font-size:16px;color:var(--text);}
+/* пакеты */
+.pkg-title{margin-bottom:var(--gap);font:500 20px/1.25 var(--f);letter-spacing:-.01em;}
+.pkg-row{display:flex;flex-wrap:wrap;gap:8px;}
+.pkg-chip{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-width:96px;min-height:60px;padding:10px 14px;border:1px solid var(--line-strong);border-radius:var(--r-ctl);
+  background:none;color:var(--text-2);font-size:14px;cursor:pointer;}
+.pkg-chip b{font:500 16px/1.3 var(--f-mono);color:var(--text);}
 .pkg-chip[data-active="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);}
 .pkg-chip[data-active="true"] b{color:var(--on-accent);}
 /* ---------- сетка времени ---------- */
-.grid-section{padding-top:20px;}
 .grid-section .grid-fade{transition:opacity .15s;}
 .grid-section[data-loading="true"] .grid-fade{opacity:.45;pointer-events:none;transition-delay:.25s;}
 .repeat-hint{padding:12px 4px 12px 16px;margin-bottom:20px;border-color:var(--line-strong);border-radius:var(--r-ctl);background:none;line-height:1.5;}
@@ -2908,9 +2784,8 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .timeline-legend-dot[data-k="busy"]{background:var(--busy);}
 .timeline-legend-dot[data-k="off"]{background:repeating-linear-gradient(135deg,var(--line-strong) 0 3px,transparent 3px 6px);}
 /* ---------- карта площадки ---------- */
-#studioMapWrap{padding-top:48px;}
-#studioMapWrap .section-label{margin-bottom:8px;}
-.studio-map-addr{margin-bottom:16px;font-size:16px;}
+#studioMapWrap .section-label{margin-bottom:var(--gap-text);}
+.studio-map-addr{margin-bottom:var(--gap);font-size:14px;line-height:1.45;}
 .studio-map{aspect-ratio:350/240;border:0;}
 .studio-map-actions{gap:10px;margin-top:16px;}
 .map-action{min-height:52px;padding:8px;border-radius:var(--r-ctl);background:none;font:500 16px/1.2 var(--f);}
@@ -2919,7 +2794,9 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .sb-price{order:-1;flex:1 0 100%;display:flex;align-items:baseline;justify-content:space-between;gap:12px;}
 .sb-total{flex:none;font:500 20px/1.3 var(--f-mono);letter-spacing:-.02em;}
 .sb-total small{font:inherit;color:inherit;}
-.sb-cap{margin:0;font-size:14px;line-height:1.3;color:var(--text-2);text-align:right;white-space:normal;}
+.sb-total .sb-mark{font-size:14px;letter-spacing:0;}
+/* всегда одна строка: длинное название сокращается, высота панели не меняется */
+.sb-cap{flex:0 1 auto;min-width:0;margin:0;font-size:14px;line-height:1.3;color:var(--text-2);text-align:right;}
 .sb-guests{gap:0;border:1px solid var(--line-strong);border-radius:var(--r-ctl);}
 .sb-guests button{width:44px;height:48px;border:0;border-radius:var(--r-ctl);background:none;color:var(--text);font-size:20px;}
 .sb-guests-n{min-width:44px;line-height:1.15;}
@@ -2929,7 +2806,6 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .sb-cta[data-ready="true"]{border-color:var(--accent);color:var(--on-accent);}
 @media (max-width:350px){.sb-cta{flex:1 1 0;}}
 /* ---------- посуточно ---------- */
-#nightlySection{padding-top:44px;}
 .nt-cal-h{margin:0 0 16px;}
 .nt-cal-h b{font-weight:500;}
 .nt-cal-h button{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-color:var(--line-strong);border-radius:var(--r-ctl);background:none;color:var(--text);}
@@ -2951,8 +2827,9 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .nt-hint.warn{color:var(--red);}
 .nt-times{gap:12px;margin-top:14px;padding:18px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);}
 .nt-times div{padding:0;border:0;border-radius:0;background:none;}
+.nt-times small{font-size:14px;color:var(--text-2);}
 .nt-times b{display:block;margin-top:6px;font:500 14px/1.35 var(--f-mono);}
-.nt-sub{margin:40px 0 12px;font:500 20px/1.25 var(--f);letter-spacing:-.01em;text-transform:none;color:var(--text);}
+.nt-sub{margin:var(--gap-block) 0 var(--gap);font:500 20px/1.25 var(--f);letter-spacing:-.01em;text-transform:none;color:var(--text);}
 .nt-ex{gap:0;border-top:1px solid var(--line);}
 .nt-ex .ep-list{border-top:0;}
 .nt-ex label{align-items:center;gap:12px;min-height:56px;border-bottom:1px solid var(--line);font-size:14px;}
@@ -3085,11 +2962,7 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .call-btn{display:flex;align-items:center;justify-content:center;gap:10px;font-size:15px;}
 .call-btn[hidden]{display:none;}
 .call-btn svg,.call-go svg{flex:none;width:18px;height:18px;}
-/* На страницах площадки и пространства звонок — значком напротив названия, у первой его строки. */
-.hall-info-main{flex-wrap:wrap;align-items:flex-start;}
-.hall-info-title{flex:1 1 0;}
-.hall-info-main .amenity-chips{flex:1 0 100%;}
-.call-icon{flex:none;width:44px;height:44px;min-height:0;margin:-4px 0 0;padding:0;}
+/* На страницах площадки и пространства звонок — значком в верхней панели, рядом с темой и профилем. */
 /* «Есть замечание?» висит поверх всего и закрывала бы в этом окне название и крестик. */
 body:has(#callPanel[data-open="true"]) .pfb-fab{visibility:hidden;}
 .call-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
@@ -3232,6 +3105,7 @@ a.btn-primary.call-go{gap:10px;}
       <button class="back-btn" id="studioBackBtn" type="button" aria-label="К списку площадок" style="display:none">←</button>
       <div class="bar-cap" id="barCap">Площадка</div>
       <div class="head-actions">
+      <button class="icon-btn" data-call-open type="button" aria-label="Позвонить в студию" title="Позвонить в студию" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></button>
       <button class="icon-btn theme-btn" data-theme-toggle type="button"></button>
       <button class="icon-btn" data-profile-open type="button" aria-label="Профиль" title="Профиль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.2 3.6-7 8-7s8 2.8 8 7"/></svg></button>
       <button class="icon-btn" id="ownerBtn" type="button" aria-label="Кабинет владельца" title="Кабинет владельца" style="display:none">
@@ -3243,10 +3117,7 @@ a.btn-primary.call-go{gap:10px;}
       </div>
     </div>
     <div class="studio-head">
-      <div class="studio-head-row">
-        <h1 class="brand-name">ВСЁ ВКЛЮЧЕНО</h1>
-        <button class="btn-ghost call-btn call-icon" data-call-open type="button" aria-label="Позвонить в студию" title="Позвонить в студию" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></button>
-      </div>
+      <h1 class="brand-name">ВСЁ ВКЛЮЧЕНО</h1>
       <div class="brand-sub">Бронь репетиционной точки</div>
     </div>
 
@@ -3266,16 +3137,18 @@ a.btn-primary.call-go{gap:10px;}
         <!-- Стиль интерьера — чипами в строке с названием (если не помещаются — ниже под ним) -->
         <div class="hall-info-main">
           <div class="hall-info-title" id="hallInfoTitle"></div>
-          <button class="btn-ghost call-btn call-icon" data-call-open type="button" aria-label="Позвонить в студию" title="Позвонить в студию" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></button>
           <div class="amenity-chips" id="hallChips" hidden></div>
         </div>
         <div class="hall-info-sub" id="hallInfoSub"></div>
       </div>
       <div class="hall-purpose-subtitle" id="hallPurposeSubtitle" hidden>Для чего бронируете</div>
       <div class="purpose-row" id="hallPurposeRow" hidden></div>
-      <div class="hall-facts" id="hallFacts"></div>
+      <!-- Главное одним взглядом: цена, гости, минимум, площадь; пояснение к цене — под ними -->
+      <div class="hall-key">
+        <div class="hall-price" id="hallPrice" hidden></div>
+        <div class="hall-facts" id="hallFacts"></div>
+      </div>
       <div class="hall-facts-extra" id="hallFactsExtra"></div>
-      <div class="hall-price" id="hallPrice" hidden></div>
       <div class="purpose-includes" id="hallPurposeIncludes" hidden></div>
       <div class="hall-about" id="hallAbout" hidden></div>
       <div class="hall-included" id="hallIncluded" hidden></div>
@@ -4346,34 +4219,46 @@ var PF = (function(){
   var HALL_PURPOSE_GEN = { photo:'съёмки', event:'праздника', leisure:'отдыха', meeting:'встречи' };
   function gpGuestsWord(n){ var m10 = n % 10, m100 = n % 100; return n + ' ' + (m10 === 1 && m100 !== 11 ? 'гость' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'гостя' : 'гостей'); }
   function moneyTxt(v){ return String(Math.round(v * 100) / 100).replace('.', ','); }
-  // Блок «Цена»: крупно — ставка, ниже правило одной-двумя фразами. Владелец
-  // видит эти же фразы в предпросмотре кабинета.
+  // Цена — первая плитка среди фактов; правило — фразами по значку «i».
+  // Владелец видит эти же фразы в предпросмотре кабинета.
+  function drawHallPrice(box, from, value, unit, why){
+    box.innerHTML = '<div class="fact-tile price-tile"><small>' + esc('Цена ' + unit) + '</small><b>' + (from ? 'от ' : '') + moneyTxt(value) + ' ' + esc(CUR) + '</b>' +
+      '<button class="info-btn" type="button" aria-expanded="false" aria-controls="priceWhy" aria-label="Как считается цена">i</button></div>' +
+      '<div class="price-why" id="priceWhy" hidden>' + why + '</div>';
+    box.hidden = false;
+    var btn = box.querySelector('.info-btn'), panel = box.querySelector('.price-why');
+    btn.addEventListener('click', function(){
+      var open = panel.hidden;
+      panel.hidden = !open;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.dataset.on = open ? 'true' : 'false';
+      haptic('light');
+    });
+  }
   function renderHallPrice(hall){
     var box = document.getElementById('hallPrice'); if(!box) return;
-    var ph = purposeHall(hall, state.purpose), g = ph.guestPricing, lines = [], big;
+    var ph = purposeHall(hall, state.purpose), g = ph.guestPricing, lines = [], from, value, unit;
     if(isNightly(hall)){   // посуточный зал: цена за ночь, правила — за значком «i»
       var ns = hall.nightly, lo = Math.min.apply(null, [ns.priceWd, ns.priceWe].concat((ns.seasons || []).map(function(z){ return z.wd; })).filter(function(v){ return typeof v === 'number' && isFinite(v); }));
-      big = (ns.priceWe != null && ns.priceWe !== ns.priceWd || (ns.seasons || []).length ? 'от ' : '') + moneyTxt(lo) + ' ' + CUR + ' <small>за ночь</small>';
+      from = ns.priceWe != null && ns.priceWe !== ns.priceWd || (ns.seasons || []).length > 0;
       lines.push('Заезд с ' + ntHm(ns.checkIn) + ', выезд до ' + ntHm(ns.checkOut) + '.');
       if(ns.priceWe != null && ns.priceWe !== ns.priceWd) lines.push('Ночи с пятницы и с субботы — ' + moneyTxt(ns.priceWe) + ' ' + CUR + '.');
       if((ns.seasons || []).length) lines.push('В праздники и сезоны цена другая: ' + ns.seasons.map(function(z){ return z.name; }).join(', ') + '.');
       if(ns.guestsIncluded) lines.push('В цену входят гости: до ' + ns.guestsIncluded + '. Каждый следующий — +' + moneyTxt(ns.extraGuest) + ' ' + CUR + ' за ночь.');
       if((ns.minNights || 1) > 1 || (ns.minNightsWe || 1) > 1) lines.push('Минимум ночей: ' + ((ns.minNightsWe || 1) > (ns.minNights || 1) ? ns.minNights + ', с выходными — ' + ns.minNightsWe : ns.minNights) + '.');
-      box.innerHTML = '<div class="section-label">Цена</div><div class="price-card"><div class="price-line"><div class="price-big">' + big + '</div>' +
-        '<button class="info-btn" type="button" aria-expanded="false" aria-controls="priceWhy" aria-label="Как считается цена">i</button></div>' +
-        '<div class="price-why" id="priceWhy" hidden>' + lines.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join('') + '</div></div>';
-      box.hidden = false;
-      var nib = box.querySelector('.info-btn'), nwhy = box.querySelector('.price-why');
-      nib.addEventListener('click', function(){ var open = nwhy.hidden; nwhy.hidden = !open; nib.setAttribute('aria-expanded', open ? 'true' : 'false'); nib.dataset.on = open ? 'true' : 'false'; haptic('light'); });
+      drawHallPrice(box, from, lo, 'за ночь', lines.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join(''));
       return;
     }
     if(g && g.mode === 'perPerson'){
       var m = Math.min.apply(null, g.tiers.map(function(t){ return t.price; }));
-      big = (g.tiers.length > 1 ? 'от ' : '') + moneyTxt(m) + ' ' + CUR + ' <small>с гостя' + (g.unit === 'hour' ? ' в час' : '') + '</small>';
+      from = g.tiers.length > 1; value = m; unit = 'с гостя' + (g.unit === 'hour' ? ' в час' : '');
       lines.push('Каждый гость платит ' + (g.unit === 'hour' ? 'за каждый час' : 'за всю бронь') + (g.tiers.length > 1 ? '. Чем больше компания, тем дешевле каждому.' : '.'));
       lines.push(g.withRent !== false ? 'Плюс аренда ' + moneyTxt(ph.rate) + ' ' + CUR + ' в час.' : 'Аренда отдельно не берётся.');
     } else {
-      big = moneyTxt(ph.rate) + ' ' + CUR + ' <small>за час</small>';
+      // та же «от», что в нижней плашке: часы по особой цене бывают и дешевле, и дороже
+      var rates = [ph.rate].concat((Array.isArray(ph.priceRules) ? ph.priceRules : []).map(function(r){ return r.rate; })).filter(function(r){ return typeof r === 'number' && isFinite(r); });
+      value = Math.min.apply(null, rates); from = Math.max.apply(null, rates) > value; unit = 'за час';
+      if(from) lines.push('Обычная цена — ' + moneyTxt(ph.rate) + ' ' + CUR + ' за час.');
       if(g && g.mode === 'extra'){
         lines.push('В цену ' + (g.included === 1 ? 'входит ' : 'входят ') + gpGuestsWord(g.included) + '. Каждый следующий — +' + moneyTxt(g.price) + ' ' + CUR + (g.unit === 'hour' ? ' в час.' : ' за всю бронь.'));
       } else lines.push('Цена не зависит от числа гостей.');
@@ -4382,17 +4267,7 @@ var PF = (function(){
     if(gpRentApplies(g) && Array.isArray(ph.priceRules) && ph.priceRules.length) lines.push('В некоторые дни и часы цена другая — итог видно после выбора времени.');
     var tiers = g && g.mode === 'perPerson' && g.tiers.length > 1
       ? '<div class="price-tiers">' + g.tiers.map(function(t, k){ return '<span>' + (k === 0 && g.tiers[1].from === 2 ? '1 гость' : 'от ' + t.from) + ' — <b>' + moneyTxt(t.price) + '</b></span>'; }).join('') + '</div>' : '';
-    // Разъяснение правила — за значком «i»: на экране остаётся цена, а подробности по тапу.
-    box.innerHTML = '<div class="section-label">Цена</div><div class="price-card"><div class="price-line"><div class="price-big">' + big + '</div>' +
-      '<button class="info-btn" type="button" aria-expanded="false" aria-controls="priceWhy" aria-label="Как считается цена">i</button></div>' +
-      '<div class="price-why" id="priceWhy" hidden>' + tiers + lines.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join('') + '</div></div>';
-    box.hidden = false;
-    const ib = box.querySelector('.info-btn'), why = box.querySelector('.price-why');
-    ib.addEventListener('click', () => {
-      const open = why.hidden;
-      why.hidden = !open; ib.setAttribute('aria-expanded', open ? 'true' : 'false'); ib.dataset.on = open ? 'true' : 'false';
-      haptic('light');
-    });
+    drawHallPrice(box, from, value, unit, tiers + lines.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join(''));
   }
   // Порядок словаря для переключателя — зеркало HALL_PURPOSES в lib/rules.js.
   var HALL_PURPOSE_ORDER = ['photo', 'event', 'leisure', 'meeting'];
@@ -5166,7 +5041,10 @@ var PF = (function(){
     let lastScrollerW = 0;
     new ResizeObserver(()=>{
       const w = gridScrollEl.clientWidth;
-      if(!w || w === lastScrollerW) return;
+      // Экран скрыли: столбцы, нарисованные тем временем, ширины не знают —
+      // при показе пересобираем, даже если ширина окажется прежней.
+      if(!w){ lastScrollerW = 0; return; }
+      if(w === lastScrollerW) return;
       lastScrollerW = w;
       if(HALLS.length) renderGrid();
       else syncGridHead();   // длина прокрутки для шапки поменялась
@@ -5993,7 +5871,7 @@ var PF = (function(){
       total.innerHTML = r.big === '—' ? '—' : esc(r.big).replace(/^от /, '<small>от</small> ') + ' <small>' + esc(CUR) + '</small>';
       if(selectionPending()){
         const col = colByKey(sel.key);
-        cap.textContent = 'Минимум ' + minLabel(col ? minSlotsAt(col, sel.start) * SLOT_MIN : SLOT_MIN) + ' — потяните край вниз';
+        cap.textContent = 'Потяните до ' + minLabel(col ? minSlotsAt(col, sel.start) * SLOT_MIN : SLOT_MIN);
       } else if(state.packageHours != null){
         cap.textContent = 'Пакет ' + pkgHoursLabel(state.packageHours) + ' — выберите начало';
       } else cap.textContent = r.cap;
@@ -6006,7 +5884,7 @@ var PF = (function(){
       : col.date.toLocaleDateString('ru-RU', { weekday:'short', day:'numeric', month:'short' });
     const ownPct = priceParts().own;
     const mark = (state.packageHours != null ? ' · пакет' : '') + (ownPct ? ` · −${ownPct}%` : lastMinuteActive() ? ` · −${STUDIO_LASTMINUTE.pct}%` : '');
-    total.innerHTML = esc(moneyBig(computePrice())) + ' <small>' + esc(CUR + mark) + '</small>';
+    total.innerHTML = esc(moneyBig(computePrice())) + ' <small>' + esc(CUR) + '</small>' + (mark ? '<small class="sb-mark">' + esc(mark) + '</small>' : '');
     cap.textContent = `${time} · ${where}`;
   }
 
