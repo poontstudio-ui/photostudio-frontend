@@ -2379,7 +2379,7 @@ img.img-broken{visibility:hidden;background:var(--surface-2);}
   touch-action:none;cursor:grab;
 }
 .sheet-grip span{width:40px;height:5px;border-radius:3px;background:var(--text-3);opacity:.4;}
-#panel .panel-title{touch-action:none;}
+#panel .panel-title,#callPanel .panel-title,.call-status{touch-action:none;}
 
 /* ---------- Быстрый просмотр студии (карта каталога) ---------- */
 /* Панель без своего padding — фото-карусель должна доходить до самых краёв
@@ -3052,7 +3052,7 @@ input[type="checkbox"]{accent-color:var(--accent);}
 /* ---------- окна снизу ---------- */
 .overlay{background:var(--scrim);}
 .panel{max-width:430px;padding:12px 20px calc(24px + env(safe-area-inset-bottom));border:0;border-radius:16px 16px 0 0;background:var(--raised);}
-.panel:not(#panel):not(.studio-preview-panel)::before{content:'';display:block;width:40px;height:4px;margin:0 auto 24px;border-radius:2px;background:var(--line-strong);}
+.panel:not(#panel):not(#callPanel):not(.studio-preview-panel)::before{content:'';display:block;width:40px;height:4px;margin:0 auto 24px;border-radius:2px;background:var(--line-strong);}
 .sheet-grip{margin:-12px -20px 0;padding:12px 0 24px;}
 .sheet-grip span{height:4px;border-radius:2px;background:var(--line-strong);opacity:1;}
 .panel-title{margin-bottom:16px;font:500 26px/1.15 var(--f);letter-spacing:-.015em;}
@@ -3608,6 +3608,7 @@ a.btn-primary.call-go{gap:10px;}
 <!-- Звонок в студию: номер, открыта ли она сейчас, «Позвонить» и «Скопировать»
      (на компьютере и там, где набор номера не открывается). -->
 <div class="panel" id="callPanel" role="dialog" aria-labelledby="callTitle">
+  <div class="sheet-grip" id="callGrip" aria-hidden="true"><span></span></div>
   <div class="call-head">
     <div class="panel-title" id="callTitle"></div>
     <button class="icon-btn" id="callCloseBtn" type="button" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -7329,6 +7330,11 @@ var PF = (function(){
   }
   const phoneLabel = p => p[0] === '+' ? PF.pretty(p) : p;
   const phoneHref = p => 'tel:' + p.replace(/[^\d+]/g, '');
+  // Telegram на iPhone не звонит по обычной ссылке tel: (окно мини-аппа молча её
+  // глотает), а openLink пропускает только http(s). Ссылку «в новом окне» он отдаёт
+  // системе, и та предлагает позвонить. На Android и в браузере хватает обычной.
+  const callTarget = tg && tg.initData && tg.platform === 'ios' ? '_blank' : '';
+  document.getElementById('callGo').target = callTarget;
   function syncCallButtons(){
     const has = studioPhones().length > 0;
     document.querySelectorAll('[data-call-open]').forEach(b => { b.hidden = !has; });
@@ -7373,7 +7379,7 @@ var PF = (function(){
     const copySvg = copyBtn.querySelector('svg').outerHTML, goSvg = go.querySelector('svg').outerHTML;
     list.innerHTML = many ? phones.map(p => { const l = esc(phoneLabel(p));
       return `<li><span class="num">${l}</span><button class="icon-btn" type="button" data-call-copy aria-label="Скопировать ${l}">${copySvg}</button>` +
-        `<a class="icon-btn" href="${esc(phoneHref(p))}" aria-label="Позвонить ${l}">${goSvg}</a></li>`; }).join('') : '';
+        `<a class="icon-btn" href="${esc(phoneHref(p))}" target="${callTarget}" aria-label="Позвонить ${l}">${goSvg}</a></li>`; }).join('') : '';
     callCopied.textContent = '';
     clearTimeout(_callCopyTimer);
     callCopyLabel.textContent = 'Скопировать номер';
@@ -7386,6 +7392,7 @@ var PF = (function(){
   }
   document.querySelectorAll('[data-call-open]').forEach(b => b.addEventListener('click', openCall));
   document.getElementById('callCloseBtn').addEventListener('click', closeCall);
+  enableSheetDrag(callPanel, [document.getElementById('callGrip'), document.getElementById('callTitle'), document.getElementById('callStatus')], closeCall);
   overlay.addEventListener('click', closeCall);
   async function copyNumber(num){
     haptic('light');
