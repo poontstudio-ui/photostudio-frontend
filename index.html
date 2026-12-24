@@ -2665,13 +2665,14 @@ input[type="checkbox"]{accent-color:var(--accent);}
 /* блоки описания */
 .hall-price,.purpose-includes,.hall-about,.hall-included,.hall-accordion,.hall-packages{margin-top:var(--gap-block);}
 :is(.hall-price,.purpose-includes,.hall-about,.hall-included,.hall-accordion,.hall-packages)[hidden]{display:none;}
-.price-card{display:flex;flex-direction:column;padding:var(--gap);border:1px solid var(--line-strong);border-radius:var(--r-md);}
-.price-line{display:flex;align-items:center;justify-content:space-between;gap:12px;}
-.price-big{font:500 20px/1.3 var(--f-mono);letter-spacing:-.02em;}
-.price-big small{font:400 14px/1.3 var(--f);letter-spacing:0;color:var(--text-2);}
-.price-why{display:flex;flex-direction:column;gap:8px;margin-top:var(--gap);padding-top:var(--gap);border-top:1px solid var(--line);}
+/* цена — одной строкой с заголовком; как она считается — под ней, по «i» */
+.price-line{display:flex;align-items:center;gap:12px;}
+.price-line .section-label{flex:1 0 auto;margin:0;}
+.price-big{min-width:0;font:500 20px/1.25 var(--f-mono);letter-spacing:-.02em;text-align:right;}
+.price-big small{font:400 14px/1.25 var(--f);letter-spacing:0;color:var(--text-2);}
+.price-why{display:flex;flex-direction:column;gap:8px;margin-top:var(--gap);}
 .price-why[hidden]{display:none;}
-.price-card p{margin:0;font-size:14px;line-height:1.45;color:var(--text-2);}
+.price-why p{margin:0;font-size:14px;line-height:1.45;color:var(--text-2);}
 .info-btn{position:relative;flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--line-strong);border-radius:50%;background:none;color:var(--text);
   font:500 14px/1 var(--f-mono);cursor:pointer;touch-action:manipulation;}
 .info-btn::after{content:'';position:absolute;inset:-7px;}
@@ -4235,9 +4236,9 @@ var PF = (function(){
       if((ns.seasons || []).length) lines.push('В праздники и сезоны цена другая: ' + ns.seasons.map(function(z){ return z.name; }).join(', ') + '.');
       if(ns.guestsIncluded) lines.push('В цену входят гости: до ' + ns.guestsIncluded + '. Каждый следующий — +' + moneyTxt(ns.extraGuest) + ' ' + CUR + ' за ночь.');
       if((ns.minNights || 1) > 1 || (ns.minNightsWe || 1) > 1) lines.push('Минимум ночей: ' + ((ns.minNightsWe || 1) > (ns.minNights || 1) ? ns.minNights + ', с выходными — ' + ns.minNightsWe : ns.minNights) + '.');
-      box.innerHTML = '<div class="section-label">Цена</div><div class="price-card"><div class="price-line"><div class="price-big">' + big + '</div>' +
+      box.innerHTML = '<div class="price-line"><div class="section-label">Цена</div><div class="price-big">' + big + '</div>' +
         '<button class="info-btn" type="button" aria-expanded="false" aria-controls="priceWhy" aria-label="Как считается цена">i</button></div>' +
-        '<div class="price-why" id="priceWhy" hidden>' + lines.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join('') + '</div></div>';
+        '<div class="price-why" id="priceWhy" hidden>' + lines.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join('') + '</div>';
       box.hidden = false;
       var nib = box.querySelector('.info-btn'), nwhy = box.querySelector('.price-why');
       nib.addEventListener('click', function(){ var open = nwhy.hidden; nwhy.hidden = !open; nib.setAttribute('aria-expanded', open ? 'true' : 'false'); nib.dataset.on = open ? 'true' : 'false'; haptic('light'); });
@@ -4259,9 +4260,9 @@ var PF = (function(){
     var tiers = g && g.mode === 'perPerson' && g.tiers.length > 1
       ? '<div class="price-tiers">' + g.tiers.map(function(t, k){ return '<span>' + (k === 0 && g.tiers[1].from === 2 ? '1 гость' : 'от ' + t.from) + ' — <b>' + moneyTxt(t.price) + '</b></span>'; }).join('') + '</div>' : '';
     // Разъяснение правила — за значком «i»: на экране остаётся цена, а подробности по тапу.
-    box.innerHTML = '<div class="section-label">Цена</div><div class="price-card"><div class="price-line"><div class="price-big">' + big + '</div>' +
+    box.innerHTML = '<div class="price-line"><div class="section-label">Цена</div><div class="price-big">' + big + '</div>' +
       '<button class="info-btn" type="button" aria-expanded="false" aria-controls="priceWhy" aria-label="Как считается цена">i</button></div>' +
-      '<div class="price-why" id="priceWhy" hidden>' + tiers + lines.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join('') + '</div></div>';
+      '<div class="price-why" id="priceWhy" hidden>' + tiers + lines.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join('') + '</div>';
     box.hidden = false;
     const ib = box.querySelector('.info-btn'), why = box.querySelector('.price-why');
     ib.addEventListener('click', () => {
@@ -5042,7 +5043,10 @@ var PF = (function(){
     let lastScrollerW = 0;
     new ResizeObserver(()=>{
       const w = gridScrollEl.clientWidth;
-      if(!w || w === lastScrollerW) return;
+      // Экран скрыли: столбцы, нарисованные тем временем, ширины не знают —
+      // при показе пересобираем, даже если ширина окажется прежней.
+      if(!w){ lastScrollerW = 0; return; }
+      if(w === lastScrollerW) return;
       lastScrollerW = w;
       if(HALLS.length) renderGrid();
       else syncGridHead();   // длина прокрутки для шапки поменялась
