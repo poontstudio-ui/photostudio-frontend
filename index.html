@@ -2652,25 +2652,30 @@ input[type="checkbox"]{accent-color:var(--accent);}
 @media (max-width:350px){.purpose-btn{font-size:13px;}}
 .purpose-btn:disabled{color:var(--text-3);cursor:not-allowed;}
 .purpose-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
-/* колонок столько, сколько фактов (для четырёх — 2×2): одиноких в последней строке не остаётся */
-.hall-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin-top:24px;padding:var(--gap) 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);}
-.hall-facts[data-n="1"]{grid-template-columns:minmax(0,1fr);}
-.hall-facts[data-n="2"],.hall-facts[data-n="4"]{grid-template-columns:repeat(2,minmax(0,1fr));}
-.hall-facts:empty{display:none;}
-.fact-tile{min-width:0;}
-.fact-tile small{display:block;font-size:14px;line-height:1.45;color:var(--text-2);}
-.fact-tile b{display:block;margin-top:var(--gap-text);font:500 16px/1.3 var(--f-mono);letter-spacing:-.02em;}
+/* цена и факты одним блоком: слева крупная цифра, справа строки «подпись — значение».
+   .hall-price не создаёт своей коробки, поэтому пояснение ложится под обе колонки. */
+.hall-key{display:grid;grid-template-columns:auto minmax(0,1fr);margin-top:24px;border-top:1px solid var(--text);border-bottom:1px solid var(--line);}
+.hall-price{display:contents;}
+.price-main{display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-width:128px;padding:var(--gap) 20px var(--gap) 0;}
+.price-num{display:flex;align-items:baseline;gap:6px;font:500 60px/.9 var(--f-mono);letter-spacing:-.06em;white-space:nowrap;}
+.price-num[data-len="m"]{font-size:44px;}
+.price-num[data-len="l"]{font-size:32px;}
+.price-num small{font:400 14px/1 var(--f);letter-spacing:0;color:var(--text-2);}
+.price-unit-line{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;line-height:1.3;color:var(--text-2);}
+.price-unit-line span{max-width:84px;}
+.hall-facts{display:grid;grid-auto-rows:minmax(40px,1fr);min-width:0;border-left:1px solid var(--line);}
+.fact-tile{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:6px 0 6px 20px;}
+.fact-tile + .fact-tile{border-top:1px solid var(--line);}
+.fact-tile small{font-size:14px;line-height:1.3;color:var(--text-2);}
+.fact-tile b{font:500 16px/1.3 var(--f-mono);letter-spacing:-.02em;text-align:right;white-space:nowrap;}
+@media (max-width:389px){.fact-tile b{white-space:normal;}}
+@media (max-width:350px){.price-main{min-width:0;padding-right:14px;}.price-num{font-size:48px;}.price-num[data-len="m"]{font-size:36px;}.price-num[data-len="l"]{font-size:26px;}.fact-tile{padding-left:14px;}}
 .hall-facts-extra{margin-top:var(--gap);font-size:14px;line-height:1.45;color:var(--text-2);}
 .hall-facts-extra:empty{display:none;}
 /* блоки описания */
-.hall-price,.purpose-includes,.hall-about,.hall-included,.hall-accordion,.hall-packages{margin-top:var(--gap-block);}
+.purpose-includes,.hall-about,.hall-included,.hall-accordion,.hall-packages{margin-top:var(--gap-block);}
 :is(.hall-price,.purpose-includes,.hall-about,.hall-included,.hall-accordion,.hall-packages)[hidden]{display:none;}
-/* цена — одной строкой с заголовком; как она считается — под ней, по «i» */
-.price-line{display:flex;align-items:center;gap:12px;}
-.price-line .section-label{flex:1 0 auto;margin:0;}
-.price-big{min-width:0;font:500 20px/1.25 var(--f-mono);letter-spacing:-.02em;text-align:right;}
-.price-big small{font:400 14px/1.25 var(--f);letter-spacing:0;color:var(--text-2);}
-.price-why{display:flex;flex-direction:column;gap:8px;margin-top:var(--gap);}
+.price-why{grid-column:1 / -1;order:1;display:flex;flex-direction:column;gap:8px;padding:var(--gap) 0;border-top:1px solid var(--line);}
 .price-why[hidden]{display:none;}
 .price-why p{margin:0;font-size:14px;line-height:1.45;color:var(--text-2);}
 .info-btn{position:relative;flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--line-strong);border-radius:50%;background:none;color:var(--text);
@@ -3150,9 +3155,12 @@ a.btn-primary.call-go{gap:10px;}
       </div>
       <div class="hall-purpose-subtitle" id="hallPurposeSubtitle" hidden>Для чего бронируете</div>
       <div class="purpose-row" id="hallPurposeRow" hidden></div>
-      <div class="hall-facts" id="hallFacts"></div>
+      <!-- Главное одним взглядом: слева цена, справа гости, минимум, площадь; пояснение к цене — под ними -->
+      <div class="hall-key">
+        <div class="hall-price" id="hallPrice" hidden></div>
+        <div class="hall-facts" id="hallFacts"></div>
+      </div>
       <div class="hall-facts-extra" id="hallFactsExtra"></div>
-      <div class="hall-price" id="hallPrice" hidden></div>
       <div class="purpose-includes" id="hallPurposeIncludes" hidden></div>
       <div class="hall-about" id="hallAbout" hidden></div>
       <div class="hall-included" id="hallIncluded" hidden></div>
@@ -4223,34 +4231,48 @@ var PF = (function(){
   var HALL_PURPOSE_GEN = { photo:'съёмки', event:'праздника', leisure:'отдыха', meeting:'встречи' };
   function gpGuestsWord(n){ var m10 = n % 10, m100 = n % 100; return n + ' ' + (m10 === 1 && m100 !== 11 ? 'гость' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'гостя' : 'гостей'); }
   function moneyTxt(v){ return String(Math.round(v * 100) / 100).replace('.', ','); }
-  // Блок «Цена»: крупно — ставка, ниже правило одной-двумя фразами. Владелец
-  // видит эти же фразы в предпросмотре кабинета.
+  // Цена крупной цифрой, единица под ней; правило — фразами по значку «i».
+  // Владелец видит эти же фразы в предпросмотре кабинета.
+  function drawHallPrice(box, from, value, unit, why){
+    var num = moneyTxt(value);
+    box.innerHTML = '<div class="price-main"><div class="price-num" data-len="' + (num.length > 5 ? 'l' : num.length > 3 ? 'm' : 's') + '">' + (from ? '<small>от</small>' : '') + '<span>' + num + '</span></div>' +
+      '<div class="price-unit-line"><span>' + esc(CUR + ' ' + unit) + '</span>' +
+      '<button class="info-btn" type="button" aria-expanded="false" aria-controls="priceWhy" aria-label="Как считается цена">i</button></div></div>' +
+      '<div class="price-why" id="priceWhy" hidden>' + why + '</div>';
+    box.hidden = false;
+    var btn = box.querySelector('.info-btn'), panel = box.querySelector('.price-why');
+    btn.addEventListener('click', function(){
+      var open = panel.hidden;
+      panel.hidden = !open;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.dataset.on = open ? 'true' : 'false';
+      haptic('light');
+    });
+  }
   function renderHallPrice(hall){
     var box = document.getElementById('hallPrice'); if(!box) return;
-    var ph = purposeHall(hall, state.purpose), g = ph.guestPricing, lines = [], big;
+    var ph = purposeHall(hall, state.purpose), g = ph.guestPricing, lines = [], from, value, unit;
     if(isNightly(hall)){   // посуточный зал: цена за ночь, правила — за значком «i»
       var ns = hall.nightly, lo = Math.min.apply(null, [ns.priceWd, ns.priceWe].concat((ns.seasons || []).map(function(z){ return z.wd; })).filter(function(v){ return typeof v === 'number' && isFinite(v); }));
-      big = (ns.priceWe != null && ns.priceWe !== ns.priceWd || (ns.seasons || []).length ? 'от ' : '') + moneyTxt(lo) + ' ' + CUR + ' <small>за ночь</small>';
+      from = ns.priceWe != null && ns.priceWe !== ns.priceWd || (ns.seasons || []).length > 0;
       lines.push('Заезд с ' + ntHm(ns.checkIn) + ', выезд до ' + ntHm(ns.checkOut) + '.');
       if(ns.priceWe != null && ns.priceWe !== ns.priceWd) lines.push('Ночи с пятницы и с субботы — ' + moneyTxt(ns.priceWe) + ' ' + CUR + '.');
       if((ns.seasons || []).length) lines.push('В праздники и сезоны цена другая: ' + ns.seasons.map(function(z){ return z.name; }).join(', ') + '.');
       if(ns.guestsIncluded) lines.push('В цену входят гости: до ' + ns.guestsIncluded + '. Каждый следующий — +' + moneyTxt(ns.extraGuest) + ' ' + CUR + ' за ночь.');
       if((ns.minNights || 1) > 1 || (ns.minNightsWe || 1) > 1) lines.push('Минимум ночей: ' + ((ns.minNightsWe || 1) > (ns.minNights || 1) ? ns.minNights + ', с выходными — ' + ns.minNightsWe : ns.minNights) + '.');
-      box.innerHTML = '<div class="price-line"><div class="section-label">Цена</div><div class="price-big">' + big + '</div>' +
-        '<button class="info-btn" type="button" aria-expanded="false" aria-controls="priceWhy" aria-label="Как считается цена">i</button></div>' +
-        '<div class="price-why" id="priceWhy" hidden>' + lines.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join('') + '</div>';
-      box.hidden = false;
-      var nib = box.querySelector('.info-btn'), nwhy = box.querySelector('.price-why');
-      nib.addEventListener('click', function(){ var open = nwhy.hidden; nwhy.hidden = !open; nib.setAttribute('aria-expanded', open ? 'true' : 'false'); nib.dataset.on = open ? 'true' : 'false'; haptic('light'); });
+      drawHallPrice(box, from, lo, 'за ночь', lines.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join(''));
       return;
     }
     if(g && g.mode === 'perPerson'){
       var m = Math.min.apply(null, g.tiers.map(function(t){ return t.price; }));
-      big = (g.tiers.length > 1 ? 'от ' : '') + moneyTxt(m) + ' ' + CUR + ' <small>с гостя' + (g.unit === 'hour' ? ' в час' : '') + '</small>';
+      from = g.tiers.length > 1; value = m; unit = 'с гостя' + (g.unit === 'hour' ? ' в час' : '');
       lines.push('Каждый гость платит ' + (g.unit === 'hour' ? 'за каждый час' : 'за всю бронь') + (g.tiers.length > 1 ? '. Чем больше компания, тем дешевле каждому.' : '.'));
       lines.push(g.withRent !== false ? 'Плюс аренда ' + moneyTxt(ph.rate) + ' ' + CUR + ' в час.' : 'Аренда отдельно не берётся.');
     } else {
-      big = moneyTxt(ph.rate) + ' ' + CUR + ' <small>за час</small>';
+      // та же «от», что в нижней плашке: часы по особой цене бывают и дешевле, и дороже
+      var rates = [ph.rate].concat((Array.isArray(ph.priceRules) ? ph.priceRules : []).map(function(r){ return r.rate; })).filter(function(r){ return typeof r === 'number' && isFinite(r); });
+      value = Math.min.apply(null, rates); from = Math.max.apply(null, rates) > value; unit = 'за час';
+      if(from) lines.push('Обычная цена — ' + moneyTxt(ph.rate) + ' ' + CUR + ' за час.');
       if(g && g.mode === 'extra'){
         lines.push('В цену ' + (g.included === 1 ? 'входит ' : 'входят ') + gpGuestsWord(g.included) + '. Каждый следующий — +' + moneyTxt(g.price) + ' ' + CUR + (g.unit === 'hour' ? ' в час.' : ' за всю бронь.'));
       } else lines.push('Цена не зависит от числа гостей.');
@@ -4259,17 +4281,7 @@ var PF = (function(){
     if(gpRentApplies(g) && Array.isArray(ph.priceRules) && ph.priceRules.length) lines.push('В некоторые дни и часы цена другая — итог видно после выбора времени.');
     var tiers = g && g.mode === 'perPerson' && g.tiers.length > 1
       ? '<div class="price-tiers">' + g.tiers.map(function(t, k){ return '<span>' + (k === 0 && g.tiers[1].from === 2 ? '1 гость' : 'от ' + t.from) + ' — <b>' + moneyTxt(t.price) + '</b></span>'; }).join('') + '</div>' : '';
-    // Разъяснение правила — за значком «i»: на экране остаётся цена, а подробности по тапу.
-    box.innerHTML = '<div class="price-line"><div class="section-label">Цена</div><div class="price-big">' + big + '</div>' +
-      '<button class="info-btn" type="button" aria-expanded="false" aria-controls="priceWhy" aria-label="Как считается цена">i</button></div>' +
-      '<div class="price-why" id="priceWhy" hidden>' + tiers + lines.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join('') + '</div>';
-    box.hidden = false;
-    const ib = box.querySelector('.info-btn'), why = box.querySelector('.price-why');
-    ib.addEventListener('click', () => {
-      const open = why.hidden;
-      why.hidden = !open; ib.setAttribute('aria-expanded', open ? 'true' : 'false'); ib.dataset.on = open ? 'true' : 'false';
-      haptic('light');
-    });
+    drawHallPrice(box, from, value, unit, tiers + lines.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join(''));
   }
   // Порядок словаря для переключателя — зеркало HALL_PURPOSES в lib/rules.js.
   var HALL_PURPOSE_ORDER = ['photo', 'event', 'leisure', 'meeting'];
