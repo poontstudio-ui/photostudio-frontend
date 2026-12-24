@@ -2095,8 +2095,6 @@ img.img-broken{visibility:hidden;background:var(--surface-2);}
 /* Длительность («1:30») — постоянной ширины, чтобы не прыгала. */
 .drag-tip.dur{width:48px;}
 .drag-tip[hidden]{display:none;}
-.grid-hint{font-size:var(--fs-sm);color:var(--text-2);margin:-4px 0 10px;}
-.grid-hint[hidden]{display:none;}
 .grid-busy{
   position:relative;
   z-index:1;
@@ -2775,9 +2773,8 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .main-view:not([data-hall="true"]) #dateLabel{margin-bottom:8px;}      /* у строки месяцев свой воздух сверху: она высотой под палец */
 .main-view:not([data-hall="true"]) .month-row{margin-bottom:var(--gap);}
 .main-view:not([data-hall="true"]) .date-row{padding-bottom:0;}
-.main-view:not([data-hall="true"]) .grid-section{padding-top:var(--gap);}
-.main-view:not([data-hall="true"]) .repeat-hint{margin-bottom:var(--gap);}
-.main-view:not([data-hall="true"]) .grid-hint{margin-bottom:8px;}      /* ещё 8 — в прилипающей шапке сетки */
+.main-view:not([data-hall="true"]) .grid-section{padding-top:calc(var(--gap) - 8px);}      /* ещё 8 — в прилипающей шапке сетки */
+.main-view:not([data-hall="true"]) .repeat-hint{margin:8px 0;}
 .main-view:not([data-hall="true"]) .timeline-legend{margin-top:var(--gap);}
 .main-view:not([data-hall="true"]) #studioMapWrap .section-label{margin-bottom:var(--gap-text);}
 .main-view:not([data-hall="true"]) .studio-map-addr{font-size:14px;line-height:1.45;}
@@ -2860,7 +2857,6 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .grid-section{padding-top:20px;}
 .grid-section .grid-fade{transition:opacity .15s;}
 .grid-section[data-loading="true"] .grid-fade{opacity:.45;pointer-events:none;transition-delay:.25s;}
-.grid-hint{margin:0 0 16px;font-size:14px;line-height:1.5;}
 .repeat-hint{padding:12px 4px 12px 16px;margin-bottom:20px;border-color:var(--line-strong);border-radius:var(--r-ctl);background:none;line-height:1.5;}
 .repeat-hint b{font-weight:500;color:var(--text);}
 .repeat-hint button{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;}
@@ -3299,7 +3295,6 @@ a.btn-primary.call-go{gap:10px;}
     <div class="section grid-section" id="gridSection">
       <div class="repeat-hint" id="repeatHint" hidden></div>
       <div class="repeat-hint" id="pastHint" role="status" hidden>Выбранное время уже прошло. Выберите другое.</div>
-      <div class="grid-hint" id="gridHint" hidden>Нажмите время начала. Потяните нижний край, чтобы изменить длительность, или перетащите бронь целиком.</div>
       <div class="grid-head-wrap" id="gridHeadWrap">
         <div class="grid" id="gridHead"></div>
       </div>
@@ -5087,9 +5082,8 @@ var PF = (function(){
     // Узкий столбец: начало сверху, конец второй строкой — если блок достаточно высокий.
     label: (s, a, b, spr) => minutesToLabel(s.start * SLOT_MIN) + ((b - a) * 42 / spr >= 46 ? '<br>' + minutesToLabel(s.end * SLOT_MIN) : ''),
     afterSet: syncStateFromSel,
-    onChange(kind){ if(kind === 'tap') gridHintSeen(); hidePastHint(); renderPeople(); renderSummary(); },
+    onChange(){ hidePastHint(); renderPeople(); renderSummary(); },
     clearOnMiss: true,          // тап мимо клеток (подписи часов, промежутки) снимает выбор
-    onDragEnd: gridHintSeen,
     tip: { scroller: () => gridScrollEl },
     autoScroll: {
       x: () => gridScrollEl, y: () => window,
@@ -5292,17 +5286,6 @@ var PF = (function(){
     syncGridHead();
     markGridEnd();
   }
-
-  // Подсказка над сеткой — пока человек ни разу не выбрал время.
-  function gridHintSeen(){
-    try{ localStorage.setItem('poont.gridHint', '1'); }catch(e){}
-    const h = document.getElementById('gridHint'); if(h) h.hidden = true;
-  }
-  (function(){
-    let seen = false; try{ seen = localStorage.getItem('poont.gridHint') === '1'; }catch(e){}
-    const h = document.getElementById('gridHint'); if(h) h.hidden = seen;
-  })();
-
 
   // Сетка длиннее экрана: автовыбор берёт первую свободную клетку по всему
   // месяцу, и она может оказаться правее видимой части — подводим её в кадр.
