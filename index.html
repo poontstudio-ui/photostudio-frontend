@@ -7709,6 +7709,18 @@ var PF = (function(){
     { hoursBefore:0, refundPct:50, rescheduleFree:false },
   ];
   function policyOf(cfg){ return Array.isArray(cfg && cfg.cancelPolicy) && cfg.cancelPolicy.length ? cfg.cancelPolicy : DEFAULT_CANCEL_POLICY; }
+  // Условия уже созданной брони: снимок на момент бронирования (сервер кладёт
+  // его в booking.policy), поверх нынешних условий площадки. Площадка могла
+  // поменять условия после брони — сервер считает по снимку, и экран так же.
+  function bookingCfg(cfg, b){
+    const p = b && b.policy;
+    if(!p || typeof p !== 'object') return cfg;
+    const out = Object.assign({}, cfg);
+    if(Array.isArray(p.cancelPolicy) && p.cancelPolicy.length) out.cancelPolicy = p.cancelPolicy;
+    if(Number.isInteger(p.noShowFeePct)) out.noShowFeePct = p.noShowFeePct;
+    if(Number.isInteger(p.rescheduleFeePct)) out.rescheduleFeePct = p.rescheduleFeePct;
+    return out;
+  }
   function refundTierOf(policy, hrs){
     const sorted = policy.slice().sort((a, b) => b.hoursBefore - a.hoursBefore);
     for(const t of sorted) if(hrs >= t.hoursBefore) return t;
@@ -7744,7 +7756,7 @@ var PF = (function(){
     if(b.status === 'pending') return 'Заявка ещё не подтверждена — отмена бесплатная.';
     const cur = cfg.currency || CUR;
     const hrs = hoursUntilIn(cfg.timezone || 'Europe/Minsk', b.date, b.start);
-    const tier = refundTierOf(policyOf(cfg), hrs);
+    const tier = refundTierOf(policyOf(bookingCfg(cfg, b)), hrs);
     if(tier.refundPct >= 100) return 'Отмена бесплатная: место освободится.';
     const fee = feeOf(b.price, 100 - tier.refundPct);
     return (hrs < 0 ? 'Бронь уже началась. ' : 'До начала ' + hoursWord(hrs) + '. ') +
@@ -8047,10 +8059,12 @@ var PF = (function(){
       RS.hall = (cfg.halls || []).find(h => h.id === booking.hallId) || null;
       if(RS.hall) RS.hours = hallHoursOf(cfg, RS.hall);
       // Платность переноса определяет, насколько поздно о нём просят (по СТАРОМУ времени).
-      const tier = refundTierOf(policyOf(cfg), hoursUntilIn(RS.tz, booking.date, booking.start));
+      // Условия — по снимку на момент брони, а не нынешние условия площадки.
+      const bc = bookingCfg(cfg, booking);
+      const tier = refundTierOf(policyOf(bc), hoursUntilIn(RS.tz, booking.date, booking.start));
       // Неподтверждённую заявку сервер переносит бесплатно — показываем так же.
-      RS.fee = { free: !!tier.rescheduleFree || booking.status === 'pending', amount: feeOf(booking.price, Number.isInteger(cfg.rescheduleFeePct) ? cfg.rescheduleFeePct : 25),
-                 pct: Number.isInteger(cfg.rescheduleFeePct) ? cfg.rescheduleFeePct : 25 };
+      RS.fee = { free: !!tier.rescheduleFree || booking.status === 'pending', amount: feeOf(booking.price, Number.isInteger(bc.rescheduleFeePct) ? bc.rescheduleFeePct : 25),
+                 pct: Number.isInteger(bc.rescheduleFeePct) ? bc.rescheduleFeePct : 25 };
       RS.pkgSlots = booking.packageHours != null
         ? Math.max(1, Math.round(booking.packageHours * 60 / RS.step)) : null;
       // Длина нового блока по умолчанию — как у самой брони.
