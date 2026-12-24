@@ -992,35 +992,6 @@ body{
 @media (prefers-reduced-motion:reduce){
   .vu span{animation:none;transform:scaleY(0.7);}
 }
-.header-brand{
-  flex:1 1 auto;
-  min-width:0;
-}
-.brand-name{
-  overflow-wrap:anywhere;
-  font-family:var(--f);
-  font-weight:700;
-  font-size:var(--fs-xl);
-  /* Трекинг был 0.06em под очень узкий Barlow Condensed и под короткое
-     «ВСЁ ВКЛЮЧЕНО». Fira Sans Condensed шире, а имена студий длинные —
-     разрядку убираем, вместо обрезания разрешаем две строки. */
-  letter-spacing:0.015em;
-  line-height:1.1;
-  display:-webkit-box;
-  -webkit-line-clamp:2;
-  -webkit-box-orient:vertical;
-  overflow:hidden;
-}
-.brand-sub{
-  font-size:var(--fs-sm);
-  color:var(--text-2);
-  margin-top:4px;
-  letter-spacing:0.01em;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-}
-
 /* ---------- Section shell ---------- */
 .section{
   padding:14px 20px 4px;
@@ -1760,82 +1731,10 @@ body{
 .cancel-panel-text b{color:var(--text);font-weight:500;}
 
 /* ---------- Vertical day timeline ---------- */
-/* ---------- Карточки залов и страница зала ---------- */
-.hall-cards{
-  display:flex;
-  gap:10px;
-  overflow-x:auto;
-  scroll-snap-type:x mandatory;
-  padding-bottom:4px;
-  scrollbar-width:none;
-}
-.hall-cards::-webkit-scrollbar{display:none;}
-.hall-card{scroll-snap-align:start;}
-.hall-card:only-child{flex-basis:100%;width:100%;}
-/* То же затухание справа, что у сетки времени; у конца ленты — без него. */
-.hall-cards[data-more="true"]{
-  -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),rgba(0,0,0,.15) 100%);
-          mask-image:linear-gradient(to right,#000 calc(100% - 36px),rgba(0,0,0,.15) 100%);
-}
-.hall-card{
-  /* Широкая карточка; если пространств несколько, край следующей выглядывает
-     справа — намёк, что ленту можно листать. Одна — на всю ширину. */
-  flex:0 0 calc(100% - 64px);
-  width:calc(100% - 64px);
-  background:var(--surface);
-  border:1px solid var(--line);
-  border-radius:var(--r-md);
-  overflow:hidden;
-  cursor:pointer;
-}
-/* Подсветка — только при наведении мышью: на телефоне :active срабатывает от
-   любого касания, в том числе когда ленту просто листают пальцем. */
-@media (hover:hover){ .hall-card:hover{border-color:var(--accent);} }
-.hall-card-photo{position:relative;width:100%;aspect-ratio:4/3;background:var(--surface-2);}
-.hall-card-photo img{width:100%;height:100%;object-fit:cover;display:block;}
+/* ---------- Страница зала ---------- */
 /* Фото не загрузилось (файл удалён, сбой CDN): вместо пустого белого блока —
    нейтральная подложка того же размера; у карточки пространства — штриховка. */
 img.img-broken{visibility:hidden;background:var(--surface-2);}
-.hall-card-placeholder{
-  width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:0 12px;
-  background-image:repeating-linear-gradient(135deg,var(--ph-a) 0 12px,var(--ph-b) 12px 24px);
-}
-:root[data-theme="dark"] .hall-card-placeholder{position:relative;}
-:root[data-theme="dark"] .hall-card-placeholder::before{content:'';position:absolute;inset:0;background:rgba(15,17,21,.55);}
-.hall-card-placeholder-label{position:relative;
-  background:rgba(255,255,255,.62);
-  backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
-  color:#33363b;
-  font-size:var(--fs-sm);
-  font-weight:500;
-  padding:6px 11px;
-  border-radius:var(--r-sm);
-  max-width:100%;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
-}
-.hall-card-body{padding:12px 14px 14px;}
-.hall-card-name{
-  font-family:var(--f);
-  font-weight:600;
-  font-size:var(--fs-xl);
-  line-height:1.15;
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:8px;
-}
-.hall-card-name-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.hall-card-name span{flex:0 0 auto;color:var(--text-2);font-weight:400;font-size:var(--fs-lg);}
-.hall-card-sub{font-size:var(--fs-sm);color:var(--text-2);margin-top:5px;}
-.hall-card-rate{
-  font-family:var(--f);
-  font-weight:700;
-  font-size:var(--fs-xl);
-  color:var(--accent);
-  margin-top:8px;
-}
 /* Страница пространства — по макету предпросмотра в кабинете: крупное фото
    сверху (следующее выглядывает справа — видно, что листается), название и
    «студия · адрес», цели аренды карточками с ценой, факты и цена на
@@ -2196,8 +2095,6 @@ img.img-broken{visibility:hidden;background:var(--surface-2);}
 /* Длительность («1:30») — постоянной ширины, чтобы не прыгала. */
 .drag-tip.dur{width:48px;}
 .drag-tip[hidden]{display:none;}
-.grid-hint{font-size:var(--fs-sm);color:var(--text-2);margin:-4px 0 10px;}
-.grid-hint[hidden]{display:none;}
 .grid-busy{
   position:relative;
   z-index:1;
@@ -2841,28 +2738,46 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .date-day{margin:0;font:400 11px/1 var(--f-mono);letter-spacing:0;}
 .date-num{font:500 17px/1 var(--f);}
 .date-chip[data-active="true"] .date-day,.date-chip[data-active="true"] .date-num{color:var(--on-accent);}
-/* ---------- площадка ---------- */
-.header-brand{padding:12px 20px 14px;}
-.main-view[data-hall="true"] .header-brand{display:none;}
-.header-brand .brand-name{display:block;font:500 30px/1.15 var(--f);letter-spacing:-.015em;-webkit-line-clamp:unset;}
-.brand-sub{margin-top:8px;font-size:14px;letter-spacing:0;white-space:normal;}
-#hallCardsSection{padding-top:32px;}
-#hallCardsSection .section-label{font:400 11px/1.3 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2);}
-.hall-cards{gap:14px;margin:0 -20px;padding:0 20px;scroll-padding:0 20px;}
-.hall-cards[data-more="true"]{-webkit-mask-image:none;mask-image:none;}
-.hall-card{flex:0 0 262px;width:262px;border:0;border-radius:0;background:none;overflow:visible;}
-.hall-card-photo{aspect-ratio:262/190;border-radius:var(--r-md);overflow:hidden;}
+/* ---------- площадка ----------
+   Один ритм на всю страницу, все отступы берутся отсюда:
+   --gap-block — между блоками, --gap — от заголовка до содержимого и между его частями,
+   --gap-text — между строками одного текста. Заголовки блоков и названия пространств — 20px,
+   пояснения — 14px, цены и подписи — моноширинные. Страница пространства живёт по своим отступам. */
+.main-view{--gap-block:40px;--gap:16px;--gap-text:6px;}
+.main-view[data-hall="true"] .studio-head{display:none;}
+.studio-head{padding:20px 20px 0;}
+.studio-head-row{display:flex;align-items:flex-start;gap:var(--gap);}
+.brand-name{flex:1 1 0;min-width:0;overflow-wrap:anywhere;font:500 30px/1.2 var(--f);letter-spacing:-.015em;}
+.brand-sub{margin-top:var(--gap-text);font-size:14px;line-height:1.45;color:var(--text-2);}
+.brand-sub:empty{display:none;}
+/* пространства: подпись блока тихая, главное — фото и название */
+#hallCardsSection{padding-top:24px;}
+#hallCardsSection .section-label{margin-bottom:12px;font:400 11px/1.3 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2);}
+.hall-cards{display:flex;gap:var(--gap);margin:0 -20px;padding:0 20px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 20px;scrollbar-width:none;}
+.hall-cards::-webkit-scrollbar{display:none;}
+/* край следующей карточки всегда виден — ленту можно листать; одна карточка — на всю ширину */
+.hall-card{--card-w:min(280px,100% - 56px);flex:0 0 var(--card-w);width:var(--card-w);min-width:0;scroll-snap-align:start;cursor:pointer;}
+.hall-card:only-child{--card-w:100%;}
+.hall-card-photo{position:relative;aspect-ratio:7/5;border-radius:var(--r-md);overflow:hidden;background:var(--surface-2);}
 .hall-card:only-child .hall-card-photo{aspect-ratio:350/220;}
-.hall-card-placeholder{background:repeating-linear-gradient(135deg,var(--hover) 0 12px,var(--line) 12px 24px);}
-:root[data-theme="dark"] .hall-card-placeholder::before{display:none;}
-.hall-card-placeholder-label{padding:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;color:var(--text-2);font-size:12px;font-weight:400;}
-.hall-card-body{padding:12px 0 0;}
-.hall-card-name{align-items:baseline;gap:10px;font-size:16px;font-weight:500;}
-.hall-card-name span{font-size:inherit;color:inherit;font-weight:inherit;}
-.hall-card-name .hall-card-name-text{flex:0 1 auto;}
-.hall-card-name .hall-card-rate{margin:0;font:400 13px/1.3 var(--f-mono);white-space:nowrap;}
-.hall-card-sub{margin-top:6px;}
-#dateSection{padding-top:48px;}
+.hall-card-photo img{display:block;width:100%;height:100%;object-fit:cover;}
+.hall-card-placeholder{display:flex;align-items:center;justify-content:center;width:100%;height:100%;padding:0 12px;box-sizing:border-box;
+  background:repeating-linear-gradient(135deg,var(--hover) 0 12px,var(--line) 12px 24px);}
+.hall-card-placeholder-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--text-2);}
+.hall-card-name{margin-top:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 20px/1.25 var(--f);letter-spacing:-.01em;}
+.hall-card-meta{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:var(--gap-text);}
+.hall-card-sub{min-width:0;font-size:14px;line-height:1.4;color:var(--text-2);}
+.hall-card-rate{flex:none;font:400 13px/1.4 var(--f-mono);white-space:nowrap;}
+/* когда свободно, сетка времени, карта */
+.main-view:not([data-hall="true"]) :is(#dateSection,#studioMapWrap){padding-top:var(--gap-block);}
+.main-view:not([data-hall="true"]) #dateLabel{margin-bottom:8px;}      /* у строки месяцев свой воздух сверху: она высотой под палец */
+.main-view:not([data-hall="true"]) .month-row{margin-bottom:var(--gap);}
+.main-view:not([data-hall="true"]) .date-row{padding-bottom:0;}
+.main-view:not([data-hall="true"]) .grid-section{padding-top:calc(var(--gap) - 8px);}      /* ещё 8 — в прилипающей шапке сетки */
+.main-view:not([data-hall="true"]) .repeat-hint{margin:8px 0;}
+.main-view:not([data-hall="true"]) .timeline-legend{margin-top:var(--gap);}
+.main-view:not([data-hall="true"]) #studioMapWrap .section-label{margin-bottom:var(--gap-text);}
+.main-view:not([data-hall="true"]) .studio-map-addr{font-size:14px;line-height:1.45;}
 .main-view[data-hall="true"] :is(#dateSection,#nightlySection,#studioMapWrap){padding-top:56px;}
 .main-view[data-hall="true"] .month-chip{font-size:16px;}
 /* ---------- пространство ---------- */
@@ -2942,7 +2857,6 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .grid-section{padding-top:20px;}
 .grid-section .grid-fade{transition:opacity .15s;}
 .grid-section[data-loading="true"] .grid-fade{opacity:.45;pointer-events:none;transition-delay:.25s;}
-.grid-hint{margin:0 0 16px;font-size:14px;line-height:1.5;}
 .repeat-hint{padding:12px 4px 12px 16px;margin-bottom:20px;border-color:var(--line-strong);border-radius:var(--r-ctl);background:none;line-height:1.5;}
 .repeat-hint b{font-weight:500;color:var(--text);}
 .repeat-hint button{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;}
@@ -3175,10 +3089,7 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .hall-info-main{flex-wrap:wrap;align-items:flex-start;}
 .hall-info-title{flex:1 1 0;}
 .hall-info-main .amenity-chips{flex:1 0 100%;}
-.brand-row{display:flex;align-items:flex-start;gap:10px;}
-.brand-row .brand-name{flex:1 1 0;min-width:0;}
 .call-icon{flex:none;width:44px;height:44px;min-height:0;margin:-4px 0 0;padding:0;}
-.header-brand{min-width:0;}
 /* «Есть замечание?» висит поверх всего и закрывала бы в этом окне название и крестик. */
 body:has(#callPanel[data-open="true"]) .pfb-fab{visibility:hidden;}
 .call-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
@@ -3331,9 +3242,9 @@ a.btn-primary.call-go{gap:10px;}
       </button>
       </div>
     </div>
-    <div class="header-brand">
-      <div class="brand-row">
-        <div class="brand-name">ВСЁ ВКЛЮЧЕНО</div>
+    <div class="studio-head">
+      <div class="studio-head-row">
+        <h1 class="brand-name">ВСЁ ВКЛЮЧЕНО</h1>
         <button class="btn-ghost call-btn call-icon" data-call-open type="button" aria-label="Позвонить в студию" title="Позвонить в студию" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></button>
       </div>
       <div class="brand-sub">Бронь репетиционной точки</div>
@@ -3384,7 +3295,6 @@ a.btn-primary.call-go{gap:10px;}
     <div class="section grid-section" id="gridSection">
       <div class="repeat-hint" id="repeatHint" hidden></div>
       <div class="repeat-hint" id="pastHint" role="status" hidden>Выбранное время уже прошло. Выберите другое.</div>
-      <div class="grid-hint" id="gridHint" hidden>Нажмите время начала. Потяните нижний край, чтобы изменить длительность, или перетащите бронь целиком.</div>
       <div class="grid-head-wrap" id="gridHeadWrap">
         <div class="grid" id="gridHead"></div>
       </div>
@@ -5172,9 +5082,8 @@ var PF = (function(){
     // Узкий столбец: начало сверху, конец второй строкой — если блок достаточно высокий.
     label: (s, a, b, spr) => minutesToLabel(s.start * SLOT_MIN) + ((b - a) * 42 / spr >= 46 ? '<br>' + minutesToLabel(s.end * SLOT_MIN) : ''),
     afterSet: syncStateFromSel,
-    onChange(kind){ if(kind === 'tap') gridHintSeen(); hidePastHint(); renderPeople(); renderSummary(); },
+    onChange(){ hidePastHint(); renderPeople(); renderSummary(); },
     clearOnMiss: true,          // тап мимо клеток (подписи часов, промежутки) снимает выбор
-    onDragEnd: gridHintSeen,
     tip: { scroller: () => gridScrollEl },
     autoScroll: {
       x: () => gridScrollEl, y: () => window,
@@ -5378,17 +5287,6 @@ var PF = (function(){
     markGridEnd();
   }
 
-  // Подсказка над сеткой — пока человек ни разу не выбрал время.
-  function gridHintSeen(){
-    try{ localStorage.setItem('poont.gridHint', '1'); }catch(e){}
-    const h = document.getElementById('gridHint'); if(h) h.hidden = true;
-  }
-  (function(){
-    let seen = false; try{ seen = localStorage.getItem('poont.gridHint') === '1'; }catch(e){}
-    const h = document.getElementById('gridHint'); if(h) h.hidden = seen;
-  })();
-
-
   // Сетка длиннее экрана: автовыбор берёт первую свободную клетку по всему
   // месяцу, и она может оказаться правее видимой части — подводим её в кадр.
   function scrollGridToSelection(){
@@ -5465,14 +5363,10 @@ var PF = (function(){
   }
 
   // ---- Карточки залов и страница зала ----
-  // Пары цветов для диагональной штриховки плейсхолдера, когда у зала ещё
-  // нет фото — чередуются по индексу, чтобы карточки не сливались.
-  const HALL_PLACEHOLDER_COLORS = [
-    ['#e2e4e8', '#eef0f3'],
-    ['#232326', '#2e2e32'],
-    ['#e4d6bd', '#eee2cd'],
-    ['#c7d6e0', '#d8e5ed'],
-  ];
+  // Фото у пространства нет или не загрузилось — штриховка с названием.
+  function hallPlaceholder(name){
+    return '<div class="hall-card-placeholder"><span class="hall-card-placeholder-label">фото: '+esc(name)+'</span></div>';
+  }
   // Битая ссылка на фото: <img> без onerror оставлял пустую карточку. Слушаем
   // ошибки загрузки во всём документе (событие не всплывает — ловим на погружении).
   // Успешная загрузка снимает отметку: карусель подставляет в тот же <img> другие кадры.
@@ -5481,12 +5375,8 @@ var PF = (function(){
     if(!im || im.tagName !== 'IMG') return;
     const card = im.closest('.hall-card-photo');
     if(card && !card.querySelector('.hall-card-placeholder')){
-      const cards = Array.from(document.querySelectorAll('.hall-card'));
-      const idx = Math.max(0, cards.indexOf(card.closest('.hall-card')));
-      const [a, b] = HALL_PLACEHOLDER_COLORS[idx % HALL_PLACEHOLDER_COLORS.length];
-      const name = card.closest('.hall-card').querySelector('.hall-card-name-text');
-      card.innerHTML = '<div class="hall-card-placeholder" style="--ph-a:'+a+';--ph-b:'+b+'">'+
-        '<span class="hall-card-placeholder-label">фото: '+esc(name ? name.textContent : '')+'</span></div>';
+      const name = card.closest('.hall-card').querySelector('.hall-card-name');
+      card.innerHTML = hallPlaceholder(name ? name.textContent : '');
       return;
     }
     im.classList.add('img-broken');
@@ -5500,42 +5390,25 @@ var PF = (function(){
     // Карточки от дня не зависят: пока в них ничего не поменялось, не
     // пересоздаём — иначе фотографии мигают при каждом выборе дня.
     const sig = JSON.stringify(HALLS.map(h => [h.id, h.name, h.photos && h.photos[0], hallRateLabel(h), h.capacity, h.areaM2])) + HALL_PROPS.areaM2;
-    if(box._sig === sig && box.childElementCount === HALLS.length){ markHallCardsEnd(); return; }
+    if(box._sig === sig && box.childElementCount === HALLS.length) return;
     box._sig = sig;
     box.innerHTML = '';
-    HALLS.forEach((h, i) => {
+    HALLS.forEach(h => {
       const card = document.createElement('div');
       card.className = 'hall-card';
-      let photo;
-      if(Array.isArray(h.photos) && h.photos[0]){
-        photo = '<div class="hall-card-photo"><img src="'+esc(photoUrl(h.photos[0], 800))+'" alt="" loading="lazy"></div>';
-      } else {
-        const [a, b] = HALL_PLACEHOLDER_COLORS[i % HALL_PLACEHOLDER_COLORS.length];
-        photo = '<div class="hall-card-photo"><div class="hall-card-placeholder" style="--ph-a:'+a+';--ph-b:'+b+'">'+
-          '<span class="hall-card-placeholder-label">фото: '+esc(h.name)+'</span></div></div>';
-      }
+      const src = Array.isArray(h.photos) && h.photos[0];
+      const photo = '<div class="hall-card-photo">'+
+        (src ? '<img src="'+esc(photoUrl(src, 800))+'" alt="" loading="lazy">' : hallPlaceholder(h.name))+'</div>';
       card.innerHTML = photo +
-        '<div class="hall-card-body">'+
-        '<div class="hall-card-name"><span class="hall-card-name-text">'+esc(h.name)+'</span>'+
-        '<span class="hall-card-rate">'+esc(hallRateLabel(h))+'</span></div>'+
+        '<div class="hall-card-name">'+esc(h.name)+'</div>'+
+        '<div class="hall-card-meta">'+
         '<div class="hall-card-sub">'+esc(hallPurposeList(h).filter(p => p.active !== false && HALL_PURPOSE_RU[p.code]).map(p => HALL_PURPOSE_RU[p.code] + ' · ').join(''))+'до '+esc(h.capacity)+' чел.'+(HALL_PROPS.areaM2 && h.areaM2 ? ' · '+esc(h.areaM2)+' м²' : '')+'</div>'+
+        '<div class="hall-card-rate">'+esc(hallRateLabel(h))+'</div>'+
         '</div>';
       card.addEventListener('click', ()=>{ haptic('light'); openHall(h.id); });
       box.appendChild(card);
     });
-    markHallCardsEnd();
   }
-  // Затухание справа — пока лента не долистана до конца.
-  function markHallCardsEnd(){
-    const box = document.getElementById('hallCards');
-    if(!box) return;
-    box.dataset.more = (box.scrollLeft + box.clientWidth < box.scrollWidth - 2) ? 'true' : 'false';
-  }
-  document.getElementById('hallCards').addEventListener('scroll', markHallCardsEnd, { passive:true });
-  // лента могла отрисоваться скрытой (экран студии ещё не показан) — пересчитаем при появлении
-  if(window.ResizeObserver) new ResizeObserver(markHallCardsEnd).observe(document.getElementById('hallCards'));
-  else window.addEventListener('resize', markHallCardsEnd);
-
   function renderHallInfo(){
     const hall = gridHall();
     if(!openHallId || !hall) return;
