@@ -10,7 +10,7 @@
 <title>Всё включено — Бронирование</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <!-- Кнопка «Есть замечание?»: текст, голос и снимок экрана уходят в /api/feedback. Общий файл с кабинетом. -->
-<script src="feedback.js?v=4" data-app="client" data-api="https://api.poont.space" data-token-keys="ps_phone_session"></script>
+<script src="feedback.js?v=5" data-app="client" data-api="https://api.poont.space" data-token-keys="ps_phone_session"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -2969,7 +2969,8 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .call-btn svg,.call-go svg{flex:none;width:18px;height:18px;}
 /* На страницах площадки и пространства звонок — значком в верхней панели, рядом с темой и профилем. */
 /* «Есть замечание?» — только значок у края: с подписью кнопка закрывала даты и цены. */
-body .pfb-fab.launch{width:44px;height:44px;justify-content:center;padding:0 0 0 2px;}
+body .pfb-fab.launch{width:44px;height:44px;justify-content:center;padding:0;}
+body .pfb-fab.launch svg{width:24px;height:24px;}      /* 1:1 к рисунку: точки попадают в целые пиксели */
 body .pfb-fab.launch .pfb-fab-label{display:none;}
 /* «Есть замечание?» висит поверх всего и закрывала бы в этом окне название и крестик. */
 body:has(#callPanel[data-open="true"]) .pfb-fab{visibility:hidden;}
