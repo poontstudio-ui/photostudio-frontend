@@ -2606,9 +2606,13 @@ input[type="checkbox"]{accent-color:var(--accent);}
 /* ---------- пространство ----------
    Тот же ритм, что у площадки: --gap-block, --gap, --gap-text. Текст, который читают, — 16px,
    подписи и пояснения — 14px, числа — моноширинные. */
-#hallInfoSection{padding-top:0;}
-/* Фото прилипает под верхней панелью, описание (.hall-sheet) наезжает на него и закрывает. */
-.hall-hero{position:relative;margin:0 -20px;}
+/* Фото прилипает под верхней панелью, описание (.hall-sheet) наезжает на него и закрывает.
+   Своей коробки у секции нет: иначе фото отлипало бы вместе с её концом, а она короче фото с запасом.
+   Поэтому всё, что ниже, непрозрачно и лежит над фото. */
+#hallInfoSection{display:contents;}
+#hallMoreSection{padding-top:0;}
+.main-view[data-hall="true"] .section:not(#hallInfoSection){position:relative;z-index:1;background:var(--bg);}
+.hall-hero{position:relative;}
 .hall-hero[data-photos="true"]{position:sticky;top:var(--bar-h);height:calc(min(100vw,430px)*320/390);}
 .hall-photos-gallery{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;background:var(--hover);
   scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;}
@@ -2630,7 +2634,7 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .hall-count{position:absolute;right:16px;bottom:16px;padding:6px 10px;border-radius:6px;background:var(--raised);font:400 12px/1.3 var(--f-mono);pointer-events:none;}
 .hall-count[hidden]{display:none;}
 /* название, адрес, цель, факты */
-.hall-sheet{position:relative;z-index:1;margin:0 -20px;padding:20px 20px 0;background:var(--bg);}
+.hall-sheet{position:relative;z-index:1;padding:20px 20px 0;background:var(--bg);}
 .hall-info-title{overflow-wrap:anywhere;font:500 30px/1.2 var(--f);letter-spacing:-.015em;}
 .hall-info-main .amenity-chips{display:flex;flex-wrap:wrap;gap:var(--gap-text);margin-top:var(--gap-text);}
 .hall-info-main .amenity-chips[hidden],.hall-info-main .amenity-chips:empty{display:none;}
@@ -2963,6 +2967,9 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .call-btn[hidden]{display:none;}
 .call-btn svg,.call-go svg{flex:none;width:18px;height:18px;}
 /* На страницах площадки и пространства звонок — значком в верхней панели, рядом с темой и профилем. */
+/* «Есть замечание?» — только значок у края: с подписью кнопка закрывала даты и цены. */
+body .pfb-fab.launch{width:44px;height:44px;justify-content:center;padding:0 0 0 2px;}
+body .pfb-fab.launch .pfb-fab-label{display:none;}
 /* «Есть замечание?» висит поверх всего и закрывала бы в этом окне название и крестик. */
 body:has(#callPanel[data-open="true"]) .pfb-fab{visibility:hidden;}
 .call-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
@@ -3149,10 +3156,6 @@ a.btn-primary.call-go{gap:10px;}
         <div class="hall-facts" id="hallFacts"></div>
       </div>
       <div class="hall-facts-extra" id="hallFactsExtra"></div>
-      <div class="purpose-includes" id="hallPurposeIncludes" hidden></div>
-      <div class="hall-about" id="hallAbout" hidden></div>
-      <div class="hall-included" id="hallIncluded" hidden></div>
-      <div class="hall-accordion" id="hallAccordion" hidden></div>
       <div class="hall-packages" id="hallPackages" hidden></div>
       </div>
     </div>
@@ -3181,6 +3184,14 @@ a.btn-primary.call-go{gap:10px;}
         <span><span class="timeline-legend-dot" data-k="busy"></span>занято</span>
         <span><span class="timeline-legend-dot" data-k="off"></span>закрыто</span>
       </div>
+    </div>
+
+    <!-- Подробности о пространстве — после времени брони: сначала то, ради чего пришли -->
+    <div class="section" id="hallMoreSection" style="display:none">
+      <div class="purpose-includes" id="hallPurposeIncludes" hidden></div>
+      <div class="hall-about" id="hallAbout" hidden></div>
+      <div class="hall-included" id="hallIncluded" hidden></div>
+      <div class="hall-accordion" id="hallAccordion" hidden></div>
     </div>
 
     <div class="section" id="studioMapWrap" hidden>
@@ -5781,6 +5792,7 @@ var PF = (function(){
     const on = !!openHallId;
     document.getElementById('hallCardsSection').style.display = on ? 'none' : '';
     document.getElementById('hallInfoSection').style.display = on ? '' : 'none';
+    document.getElementById('hallMoreSection').style.display = on ? '' : 'none';
     syncStudioBack();
     document.getElementById('mainView').dataset.hall = on ? 'true' : 'false';
     document.getElementById('barCap').textContent = on ? (STUDIO_NAME || 'Площадка') : 'Площадка';
