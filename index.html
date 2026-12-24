@@ -2652,30 +2652,23 @@ input[type="checkbox"]{accent-color:var(--accent);}
 @media (max-width:350px){.purpose-btn{font-size:13px;}}
 .purpose-btn:disabled{color:var(--text-3);cursor:not-allowed;}
 .purpose-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
-/* цена и факты одним блоком: слева крупная цифра, справа строки «подпись — значение».
-   .hall-price не создаёт своей коробки, поэтому пояснение ложится под обе колонки. */
-.hall-key{display:grid;grid-template-columns:auto minmax(0,1fr);margin-top:24px;border-top:1px solid var(--text);border-bottom:1px solid var(--line);}
-.hall-price{display:contents;}
-.price-main{display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-width:128px;padding:var(--gap) 20px var(--gap) 0;}
-.price-num{display:flex;align-items:baseline;gap:6px;font:500 60px/.9 var(--f-mono);letter-spacing:-.06em;white-space:nowrap;}
-.price-num[data-len="m"]{font-size:44px;}
-.price-num[data-len="l"]{font-size:32px;}
-.price-num small{font:400 14px/1 var(--f);letter-spacing:0;color:var(--text-2);}
-.price-unit-line{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;line-height:1.3;color:var(--text-2);}
-.price-unit-line span{max-width:84px;}
-.hall-facts{display:grid;grid-auto-rows:minmax(40px,1fr);min-width:0;border-left:1px solid var(--line);}
-.fact-tile{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:6px 0 6px 20px;}
-.fact-tile + .fact-tile{border-top:1px solid var(--line);}
-.fact-tile small{font-size:14px;line-height:1.3;color:var(--text-2);}
-.fact-tile b{font:500 16px/1.3 var(--f-mono);letter-spacing:-.02em;text-align:right;white-space:nowrap;}
-@media (max-width:389px){.fact-tile b{white-space:normal;}}
-@media (max-width:350px){.price-main{min-width:0;padding-right:14px;}.price-num{font-size:48px;}.price-num[data-len="m"]{font-size:36px;}.price-num[data-len="l"]{font-size:26px;}.fact-tile{padding-left:14px;}}
+/* Цена и факты одной сеткой в две колонки, с теми же линиями, что у списков ниже.
+   .hall-price и .hall-facts своих коробок не создают: все плитки — в общей сетке, пояснение — под ней. */
+.hall-key{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--gap);margin-top:24px;border-top:1px solid var(--line);}
+.hall-price,.hall-facts{display:contents;}
+.fact-tile{position:relative;min-width:0;padding:12px 0;border-bottom:1px solid var(--line);}
+.fact-tile small{display:block;font-size:14px;line-height:1.45;color:var(--text-2);}
+.fact-tile b{display:block;margin-top:4px;font:500 16px/1.3 var(--f-mono);letter-spacing:-.02em;}
+.price-tile{padding-right:40px;}
+.price-tile .info-btn{position:absolute;right:0;top:50%;margin-top:-16px;}
+/* фактов чётное число — цена на всю ширину, чтобы не осталось одинокой плитки */
+.hall-key:has(.hall-facts:is([data-n="2"],[data-n="4"])) .price-tile{grid-column:1 / -1;}
 .hall-facts-extra{margin-top:var(--gap);font-size:14px;line-height:1.45;color:var(--text-2);}
 .hall-facts-extra:empty{display:none;}
 /* блоки описания */
 .purpose-includes,.hall-about,.hall-included,.hall-accordion,.hall-packages{margin-top:var(--gap-block);}
 :is(.hall-price,.purpose-includes,.hall-about,.hall-included,.hall-accordion,.hall-packages)[hidden]{display:none;}
-.price-why{grid-column:1 / -1;order:1;display:flex;flex-direction:column;gap:8px;padding:var(--gap) 0;border-top:1px solid var(--line);}
+.price-why{grid-column:1 / -1;order:1;display:flex;flex-direction:column;gap:8px;padding:12px 0;border-bottom:1px solid var(--line);}
 .price-why[hidden]{display:none;}
 .price-why p{margin:0;font-size:14px;line-height:1.45;color:var(--text-2);}
 .info-btn{position:relative;flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--line-strong);border-radius:50%;background:none;color:var(--text);
@@ -3155,7 +3148,7 @@ a.btn-primary.call-go{gap:10px;}
       </div>
       <div class="hall-purpose-subtitle" id="hallPurposeSubtitle" hidden>Для чего бронируете</div>
       <div class="purpose-row" id="hallPurposeRow" hidden></div>
-      <!-- Главное одним взглядом: слева цена, справа гости, минимум, площадь; пояснение к цене — под ними -->
+      <!-- Главное одним взглядом: цена, гости, минимум, площадь; пояснение к цене — под ними -->
       <div class="hall-key">
         <div class="hall-price" id="hallPrice" hidden></div>
         <div class="hall-facts" id="hallFacts"></div>
@@ -4231,13 +4224,11 @@ var PF = (function(){
   var HALL_PURPOSE_GEN = { photo:'съёмки', event:'праздника', leisure:'отдыха', meeting:'встречи' };
   function gpGuestsWord(n){ var m10 = n % 10, m100 = n % 100; return n + ' ' + (m10 === 1 && m100 !== 11 ? 'гость' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'гостя' : 'гостей'); }
   function moneyTxt(v){ return String(Math.round(v * 100) / 100).replace('.', ','); }
-  // Цена крупной цифрой, единица под ней; правило — фразами по значку «i».
+  // Цена — первая плитка среди фактов; правило — фразами по значку «i».
   // Владелец видит эти же фразы в предпросмотре кабинета.
   function drawHallPrice(box, from, value, unit, why){
-    var num = moneyTxt(value);
-    box.innerHTML = '<div class="price-main"><div class="price-num" data-len="' + (num.length > 5 ? 'l' : num.length > 3 ? 'm' : 's') + '">' + (from ? '<small>от</small>' : '') + '<span>' + num + '</span></div>' +
-      '<div class="price-unit-line"><span>' + esc(CUR + ' ' + unit) + '</span>' +
-      '<button class="info-btn" type="button" aria-expanded="false" aria-controls="priceWhy" aria-label="Как считается цена">i</button></div></div>' +
+    box.innerHTML = '<div class="fact-tile price-tile"><small>' + esc('Цена ' + unit) + '</small><b>' + (from ? 'от ' : '') + moneyTxt(value) + ' ' + esc(CUR) + '</b>' +
+      '<button class="info-btn" type="button" aria-expanded="false" aria-controls="priceWhy" aria-label="Как считается цена">i</button></div>' +
       '<div class="price-why" id="priceWhy" hidden>' + why + '</div>';
     box.hidden = false;
     var btn = box.querySelector('.info-btn'), panel = box.querySelector('.price-why');
