@@ -2919,7 +2919,9 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .sb-price{order:-1;flex:1 0 100%;display:flex;align-items:baseline;justify-content:space-between;gap:12px;}
 .sb-total{flex:none;font:500 20px/1.3 var(--f-mono);letter-spacing:-.02em;}
 .sb-total small{font:inherit;color:inherit;}
-.sb-cap{margin:0;font-size:14px;line-height:1.3;color:var(--text-2);text-align:right;white-space:normal;}
+.sb-total .sb-mark{font-size:14px;letter-spacing:0;}
+/* всегда одна строка: длинное название сокращается, высота панели не меняется */
+.sb-cap{flex:0 1 auto;min-width:0;margin:0;font-size:14px;line-height:1.3;color:var(--text-2);text-align:right;}
 .sb-guests{gap:0;border:1px solid var(--line-strong);border-radius:var(--r-ctl);}
 .sb-guests button{width:44px;height:48px;border:0;border-radius:var(--r-ctl);background:none;color:var(--text);font-size:20px;}
 .sb-guests-n{min-width:44px;line-height:1.15;}
@@ -5993,7 +5995,7 @@ var PF = (function(){
       total.innerHTML = r.big === '—' ? '—' : esc(r.big).replace(/^от /, '<small>от</small> ') + ' <small>' + esc(CUR) + '</small>';
       if(selectionPending()){
         const col = colByKey(sel.key);
-        cap.textContent = 'Минимум ' + minLabel(col ? minSlotsAt(col, sel.start) * SLOT_MIN : SLOT_MIN) + ' — потяните край вниз';
+        cap.textContent = 'Потяните до ' + minLabel(col ? minSlotsAt(col, sel.start) * SLOT_MIN : SLOT_MIN);
       } else if(state.packageHours != null){
         cap.textContent = 'Пакет ' + pkgHoursLabel(state.packageHours) + ' — выберите начало';
       } else cap.textContent = r.cap;
@@ -6006,7 +6008,7 @@ var PF = (function(){
       : col.date.toLocaleDateString('ru-RU', { weekday:'short', day:'numeric', month:'short' });
     const ownPct = priceParts().own;
     const mark = (state.packageHours != null ? ' · пакет' : '') + (ownPct ? ` · −${ownPct}%` : lastMinuteActive() ? ` · −${STUDIO_LASTMINUTE.pct}%` : '');
-    total.innerHTML = esc(moneyBig(computePrice())) + ' <small>' + esc(CUR + mark) + '</small>';
+    total.innerHTML = esc(moneyBig(computePrice())) + ' <small>' + esc(CUR) + '</small>' + (mark ? '<small class="sb-mark">' + esc(mark) + '</small>' : '');
     cap.textContent = `${time} · ${where}`;
   }
 
