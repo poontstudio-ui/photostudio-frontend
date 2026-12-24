@@ -575,7 +575,8 @@ var EP = (function(){
   //   onDragEnd()  — блок отпустили после перетаскивания;
   //   tip          — показывать подсказки: { scroller() };
   //   autoScroll   — прокрутка у краёв: { x(), y(), insets() → {top, bottom} };
-  //   haptic(style).
+  //   haptic(style);
+  //   onGrab()     — палец или мышь взялись за блок выбора.
   function create(o){
     var el = o.el, cls = o.cls;
     var sel = { key:null, start:null, end:null, want:null };   // end не включается
@@ -820,7 +821,10 @@ var EP = (function(){
       if(tap(hit.key, hit.slot)){ haptic('light'); renderBlock(true); if(o.onChange) o.onChange('tap'); }
     }
     el.addEventListener('pointerdown', function(e){
-      if(e.button > 0 || g) return;
+      if(e.button > 0) return;
+      // Второй палец текущему жесту не мешает. А новое первое касание значит, что
+      // прошлое кончилось, даже если браузер об этом не сообщил, — завершаем его.
+      if(g){ if(!e.isPrimary) return; finish(null); }
       var onBlock = has() && e.target.closest && e.target.closest('.' + cls + '-sel');
       g = { id:e.pointerId, mode:'tap', x0:e.clientX, y0:e.clientY, x:e.clientX, y:e.clientY, grab:0, len:0, moved:false };
       if(onBlock){
@@ -828,8 +832,16 @@ var EP = (function(){
         var hit = slotAt(e.clientX, e.clientY);
         g.len = sel.end - sel.start;
         g.grab = hit ? Math.max(0, Math.min(hit.slot - sel.start, g.len - 1)) : 0;
+        // Захват указателя: конец жеста придёт сетке, где бы палец ни отпустили.
+        try{ el.setPointerCapture(e.pointerId); }catch(err){}
+        if(o.onGrab) o.onGrab();
       }
     });
+    // Палец на блоке ведёт блок — стандартную реакцию на касание отменяем, чтобы
+    // его не забрали прокрутка или окно Telegram. Мимо блока ничего не трогаем.
+    function dragging(){ return !!g && g.mode !== 'tap'; }
+    el.addEventListener('touchstart', function(e){ if(dragging() && e.cancelable) e.preventDefault(); }, { passive:false });
+    el.addEventListener('touchmove', function(e){ if(dragging() && e.cancelable) e.preventDefault(); }, { passive:false });
     window.addEventListener('pointermove', function(e){
       if(!g || e.pointerId !== g.id) return;
       g.x = e.clientX; g.y = e.clientY;
@@ -846,16 +858,25 @@ var EP = (function(){
       e.preventDefault();
       dragStep();
     }, { passive:false });
-    function end(e){
-      if(!g || e.pointerId !== g.id) return;
+    // e — событие отпускания; null — жест обрываем сами, это не тап.
+    function finish(e){
       var done = g; g = null;
-      if(done.mode === 'tap'){ if(e.type === 'pointerup') tapAt(e); return; }
+      if(done.mode === 'tap'){ if(e && e.type === 'pointerup') tapAt(e); return; }
       delete el.dataset.dragging;
       if(o.tip) hideTip();
       if(done.moved && o.onDragEnd) o.onDragEnd();
     }
+    function end(e){ if(g && e.pointerId === g.id) finish(e); }
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
+    // Отпускание может не прийти, если касание перехватила система или Telegram. Без
+    // запасных сигналов жест оставался бы открытым, а автопрокрутка держала бы страницу.
+    function drop(){ if(dragging()) finish(null); }
+    el.addEventListener('lostpointercapture', function(e){ if(e.target === el) end(e); });
+    window.addEventListener('touchend', function(e){ if(!e.touches.length) drop(); });
+    window.addEventListener('touchcancel', drop);
+    window.addEventListener('blur', drop);
+    document.addEventListener('visibilitychange', function(){ if(document.hidden) drop(); });
 
     return {
       sel: sel, has: has, clear: clear, set: set, spanFree: spanFree, fit: fit,
@@ -3991,11 +4012,16 @@ var PF = (function(){
   if(tg){
     tg.ready();
     tg.expand();
-    // Иначе вертикальный свайп по шкале времени Telegram перехватывает как жест
-    // сворачивания мини-аппа — «тянется всё окно». Есть с Bot API 7.7.
-    try{ tg.disableVerticalSwipes(); }catch(e){}
+    holdApp();
+    // Вернулись в мини-апп — запрет повторяем.
+    try{ tg.onEvent('activated', holdApp); }catch(e){}
+    document.addEventListener('visibilitychange', () => { if(!document.hidden) holdApp(); });
     // Цвета окна Telegram ставит модуль темы (PTheme.apply) — под выбранную тему.
   }
+  // Просим Telegram не сворачивать мини-апп вертикальным свайпом: иначе растягивание
+  // времени или свайп шторки тянет всё окно. Есть с Bot API 7.7, раньше — ничего не
+  // делает. На iPhone разового вызова при запуске не хватало — повторяем в начале жестов.
+  function holdApp(){ if(tg) try{ tg.disableVerticalSwipes(); }catch(e){} }
   const BAR_H = 60;   // высота закреплённой верхней панели (--bar-h в стилях)
   function haptic(style){
     if(tg && tg.HapticFeedback){ tg.HapticFeedback.impactOccurred(style || 'light'); }
@@ -5150,7 +5176,7 @@ var PF = (function(){
       x: () => gridScrollEl, y: () => window,
       insets(){ const bar = document.getElementById('summaryBar'); return { top:40 + BAR_H, bottom: bar && bar.offsetParent !== null ? bar.offsetHeight : 0 }; },
     },
-    haptic,
+    haptic, onGrab: holdApp,
   });
   const sel = G.sel;   // { key, start, end, want } — end не включается
   function clearSelection(){ G.clear(); hidePastHint(); }
@@ -6516,6 +6542,7 @@ var PF = (function(){
       if(e.pointerType === 'mouse' && e.button !== 0) return;
       startY = e.clientY; lastY = startY; lastT = e.timeStamp; dy = 0; vel = 0; pid = e.pointerId;
       try{ e.currentTarget.setPointerCapture(pid); }catch(err){}
+      holdApp();
       sheet.style.transition = 'none';
       overlay.style.transition = 'none';
     }
@@ -6552,6 +6579,11 @@ var PF = (function(){
       h.addEventListener('pointermove', onMove);
       h.addEventListener('pointerup', onUp);
       h.addEventListener('pointercancel', onUp);
+      h.addEventListener('lostpointercapture', e => { if(e.target === h) onUp(e); });   // отпускание не пришло — шторка не зависает на полпути
+      // Палец ведёт шторку — ни прокрутка, ни окно Telegram это касание не забирают.
+      const own = e => { if(startY !== null && e.cancelable) e.preventDefault(); };
+      h.addEventListener('touchstart', own, { passive:false });
+      h.addEventListener('touchmove', own, { passive:false });
     });
   }
   enableSheetDrag(panel, [document.getElementById('panelGrip'), panel.querySelector('.panel-title')], closePanel);
@@ -7996,7 +8028,7 @@ var PF = (function(){
     beforeTap: e => !(e.target.closest && e.target.closest('.grid-hour')),   // тап по подписи часа — ничего
     tip: { scroller: () => rsGridEl },
     autoScroll: { y: () => rsGridEl },                 // у краёв окошка сетки — прокручиваем его
-    haptic,
+    haptic, onGrab: holdApp,
   });
 
   // Занятость зала на всё окно дат одним запросом. Собственная бронь для
