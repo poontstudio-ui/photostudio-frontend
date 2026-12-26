@@ -8,6 +8,10 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>Всё включено — Бронирование</title>
+<!-- Приложение на главном экране: без манифеста iPhone не даёт включить уведомления -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Poont">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <!-- Кнопка «Есть замечание?»: текст, голос и снимок экрана уходят в /api/feedback. Общий файл с кабинетом. -->
 <script src="feedback.js?v=5" data-app="client" data-api="https://api.poont.space" data-token-keys="ps_phone_session"></script>
@@ -2893,6 +2897,13 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .profile-item i{font-size:0;color:var(--text-2);}
 #refPanel .ref-link{margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid var(--line-strong);font-size:15px;line-height:1.45;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;}
 #refShare[aria-disabled="true"]{opacity:.4;pointer-events:none;}
+.push-steps{margin:0 0 24px;padding:0;list-style:none;counter-reset:s;border-top:1px solid var(--line);}
+.push-steps[hidden]{display:none;}
+.push-steps li{counter-increment:s;position:relative;padding:14px 0 14px 32px;border-bottom:1px solid var(--line);font-size:14px;line-height:1.5;}
+.push-steps li::before{content:counter(s);position:absolute;left:0;top:14px;font:500 14px/1.5 var(--f-mono);color:var(--text-2);}
+.push-steps svg{width:18px;height:18px;margin:0 2px;vertical-align:-4px;}
+#pushError:empty{display:none;}
+.profile-item small{flex:none;font-size:14px;font-weight:400;color:var(--text-2);}
 .ref-list:not(:empty){margin-top:20px;border-top:1px solid var(--line);}
 .ref-list div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px;}
 .ref-list span{flex:none;color:var(--text-2);}
@@ -3217,6 +3228,7 @@ a.btn-primary.call-go{gap:10px;}
     <div class="success-rows" id="successDetail"></div>
     <div class="success-note" id="successLinks" hidden>
       <div id="successTgNote"></div>
+      <button class="btn-ghost" id="successPushBtn" type="button" hidden>Включить уведомления</button>
       <button class="btn-ghost" id="successTgBtn" type="button">Привязать Telegram</button>
     </div>
     <div class="success-actions">
@@ -3357,6 +3369,9 @@ a.btn-primary.call-go{gap:10px;}
     <button class="profile-item" id="pfFavorites" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
       <span>Избранное</span><i>›</i></button>
+    <button class="profile-item" id="pfPush" type="button" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+      <span>Уведомления</span><small id="pfPushState"></small><i>›</i></button>
     <button class="profile-item" id="pfRef" type="button" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"/></svg>
       <span>Посоветовать Poont студии</span><i>›</i></button>
@@ -3368,6 +3383,22 @@ a.btn-primary.call-go{gap:10px;}
       <span>Выйти</span></button>
   </div>
   <button class="btn-ghost" id="pfCloseBtn">Закрыть</button>
+</div>
+
+<!-- Уведомления веб-версии: включить, выключить, а на iPhone — как добавить на экран «Домой». -->
+<div class="panel" id="pushPanel" role="dialog" aria-labelledby="pushTitle">
+  <div class="panel-title auth-title" id="pushTitle">Уведомления</div>
+  <div class="auth-sub" id="pushText"></div>
+  <ol class="push-steps" id="pushSteps" hidden>
+    <li id="pushStepSafari" hidden>Откройте book.poont.space в Safari.</li>
+    <li>Нажмите «Поделиться» <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10H6v11h12V10h-2M12 15V3M8.5 6.5 12 3l3.5 3.5"/></svg> в браузере. Если кнопки не видно, она в меню «•••».</li>
+    <li>Выберите «На экран „Домой“» и нажмите «Добавить».</li>
+    <li>Откройте Poont с экрана «Домой», войдите ещё раз и включите уведомления.</li>
+  </ol>
+  <button class="btn-primary" id="pushOnBtn" type="button">Включить</button>
+  <button class="btn-ghost" id="pushOffBtn" type="button">Выключить на этом устройстве</button>
+  <div class="save-note" id="pushError" style="color:var(--red)" role="status"></div>
+  <button class="auth-link" id="pushCloseBtn" type="button">Закрыть</button>
 </div>
 
 <!-- Реферальная ссылка: та же, что у человека в кабинете владельца. -->
@@ -6544,13 +6575,8 @@ var PF = (function(){
         row('Ваша скидка', booking.clientDiscountPct && booking.discountPct == null ? '−' + esc(booking.clientDiscountPct) + '%' : '', true) +
         row('Итого', `${esc(booking.price)} ${CUR}`, true);
 
-      const tgNote = document.getElementById('successTgNote');
-      document.getElementById('successLinks').hidden = !noTg;
-      if(noTg){
-        tgNote.textContent = isPending
-          ? 'Ответ площадки сам не придёт: у вас не привязан Telegram. Привяжите его — или смотрите статус в «Моих бронях».'
-          : 'Напоминание и сообщения об отмене сами не придут: у вас не привязан Telegram. Привяжите его, чтобы получать их бесплатно.';
-      }
+      successNote = noTg ? { isPending } : null;
+      renderSuccessNote();
       state.extras = {};
       closePanel();
       document.getElementById('mainView').dataset.hidden='true';
@@ -6704,6 +6730,7 @@ var PF = (function(){
       } else {
         overlay.dataset.open='false';
         if(TENANT_ID) loadMyPct();
+        offerPush();
       }
     } catch(e){
       verifyError.textContent = e.message;
@@ -6848,6 +6875,7 @@ var PF = (function(){
         } else {
           overlay.dataset.open = 'false';
           if(TENANT_ID) loadMyPct();
+          offerPush();
         }
         return;
       }
@@ -6940,6 +6968,7 @@ var PF = (function(){
     // подтверждён (иначе нечего привязывать) и мы вне Telegram (иначе он и
     // так уже канал по умолчанию — привязывать нечего).
     if(linkTelegramPromptBtn) linkTelegramPromptBtn.hidden = !(show && loggedIn);
+    syncPush();
   }
 
   function validateLoginPhone(){
@@ -7028,6 +7057,9 @@ var PF = (function(){
     document.getElementById('pfLogin').hidden = inTg || phone;
     document.getElementById('pfRef').hidden = !(inTg || phone);   // ссылка личная, без входа её нет
     document.getElementById('pfLogout').hidden = inTg || !phone;
+    const pm = pushMode();
+    document.getElementById('pfPush').hidden = !phone || pm === 'none';
+    document.getElementById('pfPushState').textContent = pm === 'on' ? 'Включены' : 'Выключены';
   }
   function openProfile(){
     haptic('light');
@@ -7040,6 +7072,145 @@ var PF = (function(){
     overlay.dataset.open = 'false';
   }
   document.querySelectorAll('[data-profile-open]').forEach(b => b.addEventListener('click', openProfile));
+
+  // ---- Уведомления (web push): ответ площадки и напоминание тем, у кого нет Telegram ----
+  // Показывает их sw.js, шлёт сервер. На iPhone браузер это умеет только в приложении на
+  // экране «Домой» (iOS 16.4+), и вход там свой: хранилище у Safari и приложения разное.
+  const pushPanel = document.getElementById('pushPanel');
+  const pushOnBtn = document.getElementById('pushOnBtn'), pushOffBtn = document.getElementById('pushOffBtn');
+  const successPushBtn = document.getElementById('successPushBtn');
+  const pushError = document.getElementById('pushError');
+  let pushOn = false;       // уведомления включены на этом устройстве для вошедшего человека
+  let successNote = null;   // { isPending } — на экране готовой брони у клиента без Telegram
+  // none — здесь нельзя; ios — сначала добавить на экран «Домой»; denied — запрещены
+  // в настройках; off / on — можно включить / включены.
+  function pushMode(){
+    if(tg && tg.initData) return 'none';
+    if('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window){
+      return Notification.permission === 'denied' ? 'denied' : pushOn ? 'on' : 'off';
+    }
+    const ua = navigator.userAgent, v = /OS (\d+)_(\d+)/.exec(ua);
+    const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if(!ios || isInstalled() || (v && (+v[1] < 16 || (+v[1] === 16 && +v[2] < 4)))) return 'none';
+    return 'ios';
+  }
+  function isInstalled(){ return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; }
+  function pushRequest(method, body, headers){
+    return fetch(API_BASE + '/api/push/subscription', {
+      method, headers: { 'Content-Type':'application/json', ...headers }, body: JSON.stringify(body),
+    }).then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); });
+  }
+  async function currentPushSub(){
+    const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration();
+    return reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
+  }
+  // При открытии страницы и после входа: подписка этого устройства — за тем, кто вошёл.
+  async function syncPush(){
+    let on = false;
+    try{
+      if(!(tg && tg.initData) && getPhoneToken()){
+        const sub = await currentPushSub();
+        if(sub && Notification.permission === 'granted'){
+          on = true;   // нет связи — уведомления всё равно включены, сервер помнит прошлую запись
+          pushRequest('PUT', { subscription: sub.toJSON() }, authHeaders()).catch(()=>{});
+        }
+      }
+    }catch(e){}
+    pushOn = on;
+    paintPush();
+  }
+  // Зовётся прямо из нажатия: иначе iPhone не покажет запрос разрешения.
+  async function enablePush(){
+    if(await Notification.requestPermission() !== 'granted') return;
+    await navigator.serviceWorker.register('sw.js');
+    const reg = await navigator.serviceWorker.ready;
+    const key = await fetch(API_BASE + '/api/push/key').then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    const raw = atob(key.publicKey.replace(/-/g, '+').replace(/_/g, '/'));
+    const sub = await reg.pushManager.getSubscription() ||
+      await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) });
+    try{ await pushRequest('PUT', { subscription: sub.toJSON(), hello:true }, authHeaders()); }
+    catch(e){ await sub.unsubscribe().catch(()=>{}); throw e; }
+    pushOn = true;
+  }
+  async function disablePush(){
+    const headers = authHeaders();   // при выходе сессия исчезнет сразу после вызова
+    pushOn = false;
+    const sub = await currentPushSub();
+    if(!sub) return;
+    await Promise.allSettled([pushRequest('DELETE', { endpoint: sub.endpoint }, headers), sub.unsubscribe()]);
+  }
+  async function runPush(btn, action){
+    haptic('light');
+    pushError.textContent = '';
+    btn.disabled = true;
+    let failed = false;
+    try{ await action(); }catch(e){ failed = true; }
+    btn.disabled = false;
+    paintPush();
+    if(failed){
+      pushError.textContent = 'Не получилось. Проверьте связь и попробуйте ещё раз.';
+      if(pushPanel.dataset.open !== 'true') openPush(true);
+    }
+  }
+  function paintPush(){
+    const m = pushMode();
+    document.getElementById('pushText').textContent = {
+      on: 'Включены на этом устройстве. Сюда придут ответ площадки, перенос, отмена и напоминание о брони.',
+      off: 'На это устройство придут ответ площадки, перенос, отмена и напоминание о брони.',
+      denied: 'Уведомления от Poont запрещены. Разрешите их в настройках браузера или телефона и откройте Poont снова.',
+      ios: 'На iPhone и iPad уведомления приходят, когда Poont добавлен на экран «Домой».',
+      none: 'Этот браузер не умеет показывать уведомления.',
+    }[m];
+    document.getElementById('pushSteps').hidden = m !== 'ios';
+    document.getElementById('pushStepSafari').hidden = /Safari\//.test(navigator.userAgent);   // встроенный браузер другого приложения
+    pushOnBtn.style.display = m === 'off' ? '' : 'none';
+    pushOffBtn.style.display = m === 'on' ? '' : 'none';
+    renderProfile();
+    renderSuccessNote();
+  }
+  function renderSuccessNote(){
+    document.getElementById('successLinks').hidden = !successNote;
+    if(!successNote) return;
+    const m = pushMode(), wait = successNote.isPending, can = m === 'off' || m === 'ios';
+    document.getElementById('successTgNote').textContent = m === 'on'
+      ? (wait ? 'Ответ площадки придёт уведомлением на это устройство.' : 'Напоминание о брони придёт уведомлением на это устройство.')
+      : (wait ? 'Ответ площадки сам не придёт. ' : 'Напоминание и сообщение об отмене сами не придут. ') +
+        (can ? 'Включите уведомления или привяжите Telegram.' : 'Привяжите Telegram, и сообщения будут приходить туда.');
+    successPushBtn.hidden = !can;
+    document.getElementById('successTgBtn').hidden = m === 'on';
+  }
+  function openPush(keepError){
+    if(keepError !== true) pushError.textContent = '';
+    profilePanel.dataset.open = 'false';
+    paintPush();
+    overlay.dataset.open = 'true';
+    pushPanel.dataset.open = 'true';
+  }
+  function closePush(){
+    pushPanel.dataset.open = 'false';
+    overlay.dataset.open = 'false';
+  }
+  // Вошли в приложении на главном экране: чаще всего его и ставили ради уведомлений.
+  function offerPush(){ if(isInstalled() && pushMode() === 'off') openPush(); }
+  document.getElementById('pfPush').addEventListener('click', ()=>{ haptic('light'); openPush(); });
+  pushOnBtn.addEventListener('click', ()=> runPush(pushOnBtn, enablePush));
+  pushOffBtn.addEventListener('click', ()=> runPush(pushOffBtn, disablePush));
+  successPushBtn.addEventListener('click', ()=>{
+    if(pushMode() === 'ios'){ haptic('light'); openPush(); }
+    else runPush(successPushBtn, enablePush);
+  });
+  document.getElementById('pushCloseBtn').addEventListener('click', ()=>{ haptic('light'); closePush(); });
+  overlay.addEventListener('click', closePush);
+  // Нажали на уведомление, а страница уже открыта: показываем брони, ничего не перезагружая.
+  function openBookingsFromPush(){
+    if(overlay.dataset.open === 'true') overlay.click();
+    if(bookingsView.dataset.visible === 'true'){ renderBookings(); return; }
+    document.getElementById('successView').dataset.visible = 'false';
+    openMyBookings(catalogView.dataset.visible === 'true' ? 'catalog' : 'studio');
+  }
+  if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e=>{
+    if(e.data && e.data.open === 'bookings') openBookingsFromPush();
+  });
 
   // ---- Посоветовать Poont студии: личная реферальная ссылка ----
   const refPanel = document.getElementById('refPanel');
@@ -7210,6 +7381,7 @@ var PF = (function(){
   });
   document.getElementById('pfLogout').addEventListener('click', ()=>{
     haptic('light');
+    disablePush().catch(()=>{});   // до выхода: серверу нужна ещё живая сессия
     clearPhoneToken();
     clearBookingDraft();
     updateAuthUI();
@@ -8918,6 +9090,11 @@ var PF = (function(){
       await bootStudio(); await maybeApplyRepeatParam(); return;
     }
     showCatalog();
+    if(params.get('open') === 'bookings'){   // пришли по уведомлению о брони (sw.js)
+      const u = new URL(location.href); u.searchParams.delete('open');
+      history.replaceState(null, '', u.toString());
+      openBookingsFromPush();
+    }
     await bootCatalog();
   }
   // Каталог (города, конфиг платформы, избранное) — один раз. quiet: только
