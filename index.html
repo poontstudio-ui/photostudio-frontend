@@ -2934,7 +2934,9 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .app-shell:has(.success-view[data-visible="true"]){padding-bottom:0;}
 .success-ring{width:56px;height:56px;margin-bottom:28px;border:1px solid var(--green);color:var(--green);}
 .success-ring svg{width:24px;height:24px;}
-.success-ring .sr-wait,.success-ring[data-wait="true"] .sr-ok{display:none;}
+.success-ring .sr-wait,.success-ring .sr-off,.success-ring[data-wait="true"] .sr-ok,.success-ring[data-off="true"] .sr-ok{display:none;}
+.success-ring[data-off="true"]{border-color:var(--line-strong);color:var(--text-2);}
+.success-ring[data-off="true"] .sr-off{display:block;}
 .success-ring[data-wait="true"]{border-color:var(--line-strong);color:var(--text);}
 .success-ring[data-wait="true"] .sr-wait{display:block;}
 .success-title{font:500 30px/1.15 var(--f);letter-spacing:-.015em;margin:0 0 12px;}
@@ -3183,7 +3185,7 @@ a.btn-primary.call-go{gap:10px;}
 
     <div class="section grid-section" id="gridSection">
       <div class="repeat-hint" id="repeatHint" hidden></div>
-      <div class="repeat-hint" id="pastHint" role="status" hidden>Выбранное время уже прошло. Выберите другое.</div>
+      <div class="repeat-hint" id="pastHint" role="status" hidden></div>
       <div class="grid-head-wrap" id="gridHeadWrap">
         <div class="grid" id="gridHead"></div>
       </div>
@@ -3221,6 +3223,7 @@ a.btn-primary.call-go{gap:10px;}
   <div class="success-view" id="successView">
     <div class="success-ring" id="successRing" aria-hidden="true">
       <svg class="sr-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5L9.5 18L20 6"/></svg>
+      <svg class="sr-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       <svg class="sr-wait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
     </div>
     <h1 class="success-title" id="successTitle">Бронь подтверждена</h1>
@@ -3958,7 +3961,9 @@ var PF = (function(){
       : res.status===501
         ? 'Общий список броней пока недоступен. Откройте площадку — её брони видны внутри.'
         : (data && data.error) ? data.error : 'Не удалось загрузить брони ('+res.status+').';
-    throw new Error(message);
+    const err = new Error(message);
+    err.status = res.status;
+    throw err;
   }
 
   // Черновик и приостановленная студия отдают конфиг только своей команде — поэтому
@@ -4935,7 +4940,7 @@ var PF = (function(){
   let busySeq = 0;
   async function fetchBusy(){
     const seq = ++busySeq;
-    if(!HALLS.length || !TENANT_ID || nightlyOpen() || !gridHall()){ BUSY = {}; return; }
+    if(!HALLS.length || !TENANT_ID || nightlyOpen() || !gridHall()){ BUSY = {}; return true; }
     const cols = gridColumns(), keys = cols.map(c => [avKey(c.hall.id, dateKey(c.date)), c.key]);
     const url = avUrl(gridMode()==='halls'
       ? 'date=' + dateKey(currentDate())
@@ -4946,6 +4951,7 @@ var PF = (function(){
     try{ data = await req; }catch(e){ /* сеть — ниже покажем «не удалось загрузить» */ }
     if(data) keys.forEach(([k, col]) => AV.set(k, data[col] || []));
     else if(seq === busySeq && !knownBusy()) busyFailed = colsMemo;
+    return !!data;
   }
   let busyFailed = null;   // набор столбцов, для которого ответа не дождались
   // Обзор площадки: занятость пространств на весь показанный месяц заранее —
@@ -5238,6 +5244,7 @@ var PF = (function(){
   // ставшее прошлым, снимаем и говорим об этом над сеткой.
   function pastStep(){ const n = studioWallClock(); return n.date + '/' + Math.floor(n.minutes / SLOT_MIN); }
   let pastSeen = pastStep(), pastWait = false, gridTouched = false;
+  function showPastHint(text){ const h = document.getElementById('pastHint'); if(h){ h.textContent = text; h.hidden = false; } }
   function hidePastHint(){ const h = document.getElementById('pastHint'); if(h) h.hidden = true; }
   function tickPast(){
     if(document.hidden) return;
@@ -5253,7 +5260,7 @@ var PF = (function(){
     }
     renderGrid();
     if(dropped){
-      const h = document.getElementById('pastHint'); if(h) h.hidden = false;
+      showPastHint('Выбранное время уже прошло. Выберите другое.');
       renderPeople(); renderSummary();
     }
   }
@@ -5282,6 +5289,37 @@ var PF = (function(){
     scrollGridToSelection();
     renderPeople();
     renderSummary();
+  }
+
+  // Занятость перечитываем незаметно (возврат в приложение, раз в 30 секунд): сетка
+  // меняется, только если изменилась занятость, прокрутка и выбор остаются на месте.
+  // Выбранное время заняли — снимаем выбор и говорим об этом. false — не удалось.
+  // forget — забыть и дни, которых сейчас нет на экране: они тоже могли устареть.
+  const TAKEN_TEXT = 'Выбранное время уже заняли. Выберите другое.';
+  async function refreshBusyQuiet(forget){
+    if(!TENANT_ID || !HALLS.length) return true;
+    const night = nightlyOpen();
+    if(night) return nightlyRefresh(night);
+    if(gridTouched || gridEl.dataset.dragging === 'true') return true;
+    if(forget){
+      const shown = new Set(gridColumns().map(c => avKey(c.hall.id, dateKey(c.date))));
+      [...AV.keys()].forEach(k => { if(!shown.has(k)) AV.delete(k); });
+      avMonths.clear();
+    }
+    const ok = await fetchBusy();
+    // Пока ждали ответа, взялись за сетку или открыли форму брони — не трогаем.
+    if(gridTouched || gridEl.dataset.dragging === 'true' || panel.dataset.open === 'true' || nightlyOpen()) return ok;
+    const known = knownBusy();
+    if(known && gridSectionEl.dataset.loading !== 'true' && JSON.stringify(known) === JSON.stringify(BUSY)) return ok;
+    if(known) BUSY = known;
+    const col = known && hasSelection() ? colByKey(sel.key) : null;
+    const taken = !!col && !G.spanFree(sel.key, sel.start, sel.end);
+    if(taken) clearSelection();
+    renderGrid();
+    if(taken) showPastHint(TAKEN_TEXT);
+    renderPeople();
+    renderSummary();
+    return ok;
   }
 
   // ---- Карточки залов и страница зала ----
@@ -5993,23 +6031,45 @@ var PF = (function(){
   }
   function nightlyReset(){ N.in = null; N.out = null; N.early = false; N.late = false; N.ex = {}; N.month = ntToday().slice(0, 7) + '-01'; N.busy = {}; N.loading = {}; }
   // Занятые ночи месяца: у дня, где бронь доходит до полуночи, ночь занята.
-  async function nightlyLoadMonth(hall, monthStart){
-    const key = hall.id + '|' + monthStart;
-    if(N.busy[key] || N.loading[key]) return;
-    N.loading[key] = true;
+  async function nightlyFetchMonth(hall, monthStart){
     const days = new Date(ntParse(monthStart).getFullYear(), ntParse(monthStart).getMonth() + 1, 0).getDate();
     try{
       const res = await fetch(API_BASE + '/api/t/' + TENANT_ID + '/availability?hallId=' + encodeURIComponent(hall.id) +
         '&from=' + monthStart + '&days=' + days, { headers: authHeaders() });
       const data = res.ok ? await res.json() : null;
-      const set = new Set();
-      if(data && typeof data === 'object' && !Array.isArray(data)){
-        Object.keys(data).forEach(d => { if((data[d] || []).some(r => r.end >= 1440)) set.add(d); });
-      }
-      N.busy[key] = set;
-    }catch(e){ N.busy[key] = new Set(); }   // сеть — календарь покажется свободным, сервер всё равно проверит
+      if(!data || typeof data !== 'object' || Array.isArray(data)) return null;
+      return new Set(Object.keys(data).filter(d => (data[d] || []).some(r => r.end >= 1440)));
+    }catch(e){ return null; }
+  }
+  async function nightlyLoadMonth(hall, monthStart){
+    const key = hall.id + '|' + monthStart;
+    if(N.busy[key] || N.loading[key]) return;
+    N.loading[key] = true;
+    // Не загрузилось — календарь покажется свободным, сервер всё равно проверит.
+    N.busy[key] = await nightlyFetchMonth(hall, monthStart) || new Set();
     delete N.loading[key];
     if(nightlyOpen() === hall) renderNightly();
+  }
+  // Уже загруженные месяцы перечитываем незаметно (см. refreshBusyQuiet).
+  async function nightlyRefresh(hall){
+    const was = N.busy, pre = hall.id + '|';
+    const months = Object.keys(was).filter(k => k.startsWith(pre)).map(k => k.slice(pre.length));
+    const sets = await Promise.all(months.map(m => nightlyFetchMonth(hall, m)));
+    const ok = sets.every(Boolean);
+    if(nightlyOpen() !== hall || N.busy !== was || panel.dataset.open === 'true') return ok;
+    const sig = set => [...set].sort().join();
+    let changed = false;
+    months.forEach((m, i) => {
+      if(!sets[i] || sig(sets[i]) === sig(was[pre + m])) return;
+      was[pre + m] = sets[i]; changed = true;
+    });
+    if(!changed) return ok;
+    const taken = !!N.in && (N.out ? !ntRangeFree(hall, N.in, N.out) : ntBusyNight(hall, N.in));
+    if(taken){ N.in = null; N.out = null; N.early = false; N.late = false; }
+    renderSummary();
+    const h = taken && document.getElementById('ntHint');
+    if(h){ h.textContent = 'Выбранные даты уже заняли. Выберите другие.'; h.classList.add('warn'); }
+    return ok;
   }
   function ntBusyNight(hall, d){
     const ms = d.slice(0, 8) + '01', set = N.busy[hall.id + '|' + ms];
@@ -6510,6 +6570,23 @@ var PF = (function(){
   // Допы брони одной строкой: «Вспышка, Стул × 2, Свет (2 ч)». Часы — если доп взят не на всю бронь.
   function exLine(list){ return (Array.isArray(list) ? list : []).map(e => e.name + (e.qty > 1 ? ' × ' + e.qty : '') + (e.hours ? ' (' + String(e.hours).replace('.', ',') + ' ч)' : '')).join(', '); }
 
+  // Экран после брони показывает её нынешний статус: пока он открыт, площадка может
+  // подтвердить заявку или отменить бронь (см. refreshOnReturn).
+  let successBooking = null;   // { id, status }
+  function paintSuccessStatus(status){
+    const off = !BK_CANCELABLE.has(status) && status !== 'completed', wait = status === 'pending';
+    document.getElementById('successTitle').textContent = status === 'declined' ? 'Заявка отклонена'
+      : off ? 'Бронь отменена' : wait ? 'Заявка отправлена' : 'Бронь подтверждена';
+    const ring = document.getElementById('successRing');
+    ring.dataset.wait = wait ? 'true' : 'false';
+    ring.dataset.off = off ? 'true' : 'false';
+    document.getElementById('successSub').textContent = off
+      ? 'Она больше не действует. Можно выбрать другое время.'
+      : wait
+        ? 'Заявка ждёт ответа площадки: не дольше суток и не позже начала брони. Оплата напрямую площадке.'
+        : 'Оплата напрямую площадке.';
+  }
+
   async function submitBooking(){
     const start=state.startMinutes, end=state.startMinutes+Math.round(state.durationHours*60);
     confirmErrorNote.textContent='';
@@ -6556,12 +6633,8 @@ var PF = (function(){
       // Сообщения о решении студии приходят в Telegram; у входившего по телефону
       // без привязки их не будет — говорим об этом сразу.
       const noTg = booking.customerTelegramId == null && !(tg && tg.initData);
-      document.getElementById('successTitle').textContent =
-        isPending ? 'Заявка отправлена' : 'Бронь подтверждена';
-      document.getElementById('successRing').dataset.wait = isPending ? 'true' : 'false';
-      document.getElementById('successSub').textContent = isPending
-        ? 'Заявка ждёт ответа площадки: не дольше суток и не позже начала брони. Оплата напрямую площадке.'
-        : 'Оплата напрямую площадке.';
+      successBooking = { id: booking.id, status: booking.status };
+      paintSuccessStatus(booking.status);
       const row = (a, b, mono) => b ? '<div class="sx-row"><span>' + a + '</span><b' + (mono ? ' class="num"' : '') + '>' + b + '</b></div>' : '';
       document.getElementById('successDetail').innerHTML =
         row('Пространство', esc(currentHall().name) + (booking.purpose && HALL_PURPOSE_RU[booking.purpose] ? ' · ' + esc(HALL_PURPOSE_RU[booking.purpose]) : '')) +
@@ -7528,24 +7601,98 @@ var PF = (function(){
     return card;
   }
 
-  async function renderBookings(){
-    bookingsList.innerHTML='<div class="bookings-empty">Загрузка…</div>';
+  // quiet — обновление без «Загрузка…»: список на экране остаётся, пока не придёт новый,
+  // и не перерисовывается, если ничего не изменилось. Возвращает false, если не удалось.
+  let bookingsSeq = 0;
+  let bookingsShown = null;   // что сейчас в списке; null — загрузка или ошибка
+  async function renderBookings(quiet){
+    quiet = quiet === true;
+    const seq = ++bookingsSeq;
+    if(!quiet){
+      bookingsShown = null;
+      bookingsList.innerHTML='<div class="bookings-empty">Загрузка…</div>';
+    }
     let list;
     try{
       list = await apiMine();
     } catch(e){
+      if(seq !== bookingsSeq) return true;   // уже идёт более свежий запрос
+      // Связь ещё не поднялась — старый список лучше ошибки. Истёкший вход показываем.
+      if(quiet && bookingsShown !== null && e.status !== 401) return false;
+      bookingsShown = null;
       emptyInto(bookingsList, 'bookings-empty', 'Не удалось загрузить брони', e.message, renderBookings);
-      return;
+      return false;
     }
+    if(seq !== bookingsSeq) return true;
+    dropStalePanels(list);
+    // Начало брони меняет кнопки карточки без ответа сервера, поэтому тоже в отпечатке.
+    const shown = JSON.stringify([list, list.map(b => hoursUntilIn(b.studioTz || 'Europe/Minsk', b.date, b.start) <= 0)]);
+    if(quiet && shown === bookingsShown) return true;
+    bookingsShown = shown;
     bookingsList.innerHTML='';
     if(list.length===0){
       emptyInto(bookingsList, 'bookings-empty', 'Пока нет броней', 'Забронируйте время, и оно появится здесь.');
-      return;
+      return true;
     }
     list.forEach(b=>{
       bookingsList.appendChild(renderBookingCard(b, ()=>openCancelConfirm(b)));
     });
+    return true;
   }
+  // Открыто окно отмены или переноса, а брони уже нет: закрываем его.
+  function dropStalePanels(list){
+    const gone = id => !list.some(b => b.id === id && BK_CANCELABLE.has(b.status));
+    if(pendingCancelId !== null && gone(pendingCancelId)) closeCancelConfirm();
+    if(pendingRescheduleId !== null && gone(pendingRescheduleId)) closeReschedule();
+  }
+  async function refreshSuccess(){
+    const cur = successBooking;
+    let list;
+    try{ list = await apiMine(); }catch(e){ return e.status === 401; }
+    const b = list.find(x => x.id === cur.id);
+    if(!b || cur !== successBooking || b.status === cur.status) return true;
+    cur.status = b.status;
+    paintSuccessStatus(b.status);
+    // Ждать напоминания или ответа по отменённой брони незачем.
+    if(successNote) successNote = BK_CANCELABLE.has(b.status) ? { isPending: b.status === 'pending' } : null;
+    renderSuccessNote();
+    return true;
+  }
+
+  // ---- Вернулись в приложение ----
+  // Пока телефон был заблокирован или приложение свёрнуто, бронь могли отменить,
+  // подтвердить или перенести из кабинета. Перечитываем то, что на экране: занятость
+  // на сетке, «Мои брони» или экран после брони. Сразу после разблокировки связи может
+  // ещё не быть — тогда повторяем через 2 и 5 секунд.
+  function refreshShown(forget){
+    if(bookingsView.dataset.visible === 'true') return renderBookings(true);
+    if(successBooking && document.getElementById('successView').dataset.visible === 'true') return refreshSuccess();
+    // Форма брони открыта — занятость проверит сервер, а сетку обновим, когда её закроют.
+    if(document.getElementById('mainView').dataset.hidden === 'false' && panel.dataset.open !== 'true') return refreshBusyQuiet(forget);
+    return Promise.resolve(true);
+  }
+  let returnAt = 0, returnTimer = null;
+  function refreshOnReturn(){
+    // Разблокировка даёт несколько событий подряд — хватает одного запроса.
+    if(document.hidden || Date.now() - returnAt < 1000) return;
+    returnAt = usedAt = Date.now();
+    clearTimeout(returnTimer);
+    const delays = [2000, 5000];
+    const run = async () => {
+      if(document.hidden || await refreshShown(delays.length === 2) || !delays.length) return;
+      clearTimeout(returnTimer);
+      returnTimer = setTimeout(run, delays.shift());
+    };
+    run();
+  }
+  document.addEventListener('visibilitychange', refreshOnReturn);
+  window.addEventListener('pageshow', e => { if(e.persisted) refreshOnReturn(); });
+  if(tg) try{ tg.onEvent('activated', refreshOnReturn); }catch(e){}
+  // Экран открыт и без блокировки: раз в 30 секунд, пока он виден и им пользуются.
+  // Через 5 минут без касаний перестаём: забытая вкладка не давала бы базе уснуть.
+  let usedAt = Date.now();
+  window.addEventListener('pointerdown', () => { usedAt = Date.now(); }, { capture:true, passive:true });
+  setInterval(() => { if(!document.hidden && Date.now() - usedAt < 300000) refreshShown(); }, 30000);
 
   function openMyBookings(origin){
     haptic('light');
@@ -7564,6 +7711,7 @@ var PF = (function(){
     } else {
       document.getElementById('mainView').dataset.hidden='false';
       document.getElementById('summaryBar').style.display='flex';
+      refreshBusyQuiet(true);   // пока смотрели список, занятость могла измениться
     }
   }
   document.getElementById('bookingsBackBtn').addEventListener('click', closeMyBookings);
