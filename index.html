@@ -6961,14 +6961,8 @@ var PF = (function(){
   // не из чего. Вне Telegram кнопка — тумблер: «Войти» открывает ввод
   // номера (тот же код, что и в брони), «Выйти» просто стирает сессию.
   function updateAuthUI(){
-    const show = !(tg && tg.initData);
-    const loggedIn = !!getPhoneToken();
     renderProfile();
-    // Привязать Telegram есть смысл предлагать, только пока сам номер уже
-    // подтверждён (иначе нечего привязывать) и мы вне Telegram (иначе он и
-    // так уже канал по умолчанию — привязывать нечего).
-    if(linkTelegramPromptBtn) linkTelegramPromptBtn.hidden = !(show && loggedIn);
-    syncPush();
+    pushSynced = syncPush();
   }
 
   function validateLoginPhone(){
@@ -7058,7 +7052,8 @@ var PF = (function(){
     document.getElementById('pfRef').hidden = !(inTg || phone);   // ссылка личная, без входа её нет
     document.getElementById('pfLogout').hidden = inTg || !phone;
     const pm = pushMode();
-    document.getElementById('pfPush').hidden = !phone || pm === 'none';
+    document.getElementById('pfPush').hidden = !phone || pm === 'none' || !(pushOn || hasTelegram === false);
+    if(linkTelegramPromptBtn) linkTelegramPromptBtn.hidden = !phone || inTg || hasTelegram === true;
     document.getElementById('pfPushState').textContent = pm === 'on' ? 'Включены' : 'Выключены';
   }
   function openProfile(){
@@ -7081,6 +7076,9 @@ var PF = (function(){
   const successPushBtn = document.getElementById('successPushBtn');
   const pushError = document.getElementById('pushError');
   let pushOn = false;       // уведомления включены на этом устройстве для вошедшего человека
+  // Дойдёт ли до человека сообщение бота. Да — всё идёт в Telegram, уведомления не предлагаем.
+  let hasTelegram = null;   // null — не вошёл или пока неизвестно
+  let pushSynced = Promise.resolve();
   let successNote = null;   // { isPending } — на экране готовой брони у клиента без Telegram
   // none — здесь нельзя; ios — сначала добавить на экран «Домой»; denied — запрещены
   // в настройках; off / on — можно включить / включены.
@@ -7117,6 +7115,11 @@ var PF = (function(){
       }
     }catch(e){}
     pushOn = on;
+    hasTelegram = null;
+    if(!(tg && tg.initData) && getPhoneToken()) try{
+      const res = await fetch(API_BASE + '/api/session/me', { headers: authHeaders() });
+      if(res.ok) hasTelegram = !!(await res.json()).telegram;
+    }catch(e){}
     paintPush();
   }
   // Зовётся прямо из нажатия: иначе iPhone не покажет запрос разрешения.
@@ -7155,7 +7158,8 @@ var PF = (function(){
   function paintPush(){
     const m = pushMode();
     document.getElementById('pushText').textContent = {
-      on: 'Включены на этом устройстве. Сюда придут ответ площадки, перенос, отмена и напоминание о брони.',
+      on: hasTelegram ? 'Сообщения о бронях приходят вам в Telegram. Если туда не дойдёт, пришлём на это устройство.'
+        : 'Включены на этом устройстве. Сюда придут ответ площадки, перенос, отмена и напоминание о брони.',
       off: 'На это устройство придут ответ площадки, перенос, отмена и напоминание о брони.',
       denied: 'Уведомления от Poont запрещены. Разрешите их в настройках браузера или телефона и откройте Poont снова.',
       ios: 'На iPhone и iPad уведомления приходят, когда Poont добавлен на экран «Домой».',
@@ -7191,7 +7195,10 @@ var PF = (function(){
     overlay.dataset.open = 'false';
   }
   // Вошли в приложении на главном экране: чаще всего его и ставили ради уведомлений.
-  function offerPush(){ if(isInstalled() && pushMode() === 'off') openPush(); }
+  async function offerPush(){
+    await pushSynced;
+    if(isInstalled() && pushMode() === 'off' && hasTelegram === false && overlay.dataset.open !== 'true') openPush();
+  }
   document.getElementById('pfPush').addEventListener('click', ()=>{ haptic('light'); openPush(); });
   pushOnBtn.addEventListener('click', ()=> runPush(pushOnBtn, enablePush));
   pushOffBtn.addEventListener('click', ()=> runPush(pushOffBtn, disablePush));
