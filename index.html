@@ -5293,14 +5293,15 @@ var PF = (function(){
 
   // Занятость перечитываем незаметно (возврат в приложение, раз в 30 секунд): сетка
   // меняется, только если изменилась занятость, прокрутка и выбор остаются на месте.
-  // Выбранное время заняли — снимаем выбор и говорим об этом. false — не удалось.
+  // Выбранное время заняли — снимаем выбор и говорим об этом. Ответ: true — на экране
+  // свежее, 'later' — показать пока нельзя, повторить; false — не удалось загрузить.
   // forget — забыть и дни, которых сейчас нет на экране: они тоже могли устареть.
   const TAKEN_TEXT = 'Выбранное время уже заняли. Выберите другое.';
   async function refreshBusyQuiet(forget){
     if(!TENANT_ID || !HALLS.length) return true;
     const night = nightlyOpen();
     if(night) return nightlyRefresh(night);
-    if(gridTouched || gridEl.dataset.dragging === 'true') return true;
+    if(gridTouched || gridEl.dataset.dragging === 'true') return 'later';
     if(forget){
       const shown = new Set(gridColumns().map(c => avKey(c.hall.id, dateKey(c.date))));
       [...AV.keys()].forEach(k => { if(!shown.has(k)) AV.delete(k); });
@@ -5308,7 +5309,7 @@ var PF = (function(){
     }
     const ok = await fetchBusy();
     // Пока ждали ответа, взялись за сетку или открыли форму брони — не трогаем.
-    if(gridTouched || gridEl.dataset.dragging === 'true' || panel.dataset.open === 'true' || nightlyOpen()) return ok;
+    if(gridTouched || gridEl.dataset.dragging === 'true' || panel.dataset.open === 'true' || nightlyOpen()) return ok && 'later';
     const known = knownBusy();
     if(known && gridSectionEl.dataset.loading !== 'true' && JSON.stringify(known) === JSON.stringify(BUSY)) return ok;
     if(known) BUSY = known;
@@ -6056,7 +6057,7 @@ var PF = (function(){
     const months = Object.keys(was).filter(k => k.startsWith(pre)).map(k => k.slice(pre.length));
     const sets = await Promise.all(months.map(m => nightlyFetchMonth(hall, m)));
     const ok = sets.every(Boolean);
-    if(nightlyOpen() !== hall || N.busy !== was || panel.dataset.open === 'true') return ok;
+    if(nightlyOpen() !== hall || N.busy !== was || panel.dataset.open === 'true') return ok && 'later';
     const sig = set => [...set].sort().join();
     let changed = false;
     months.forEach((m, i) => {
@@ -7604,6 +7605,7 @@ var PF = (function(){
   // quiet — обновление без «Загрузка…»: список на экране остаётся, пока не придёт новый,
   // и не перерисовывается, если ничего не изменилось. Возвращает false, если не удалось.
   let bookingsSeq = 0;
+  let bookingsStudios = [];   // чьи брони в списке (см. checkChanges)
   let bookingsShown = null;   // что сейчас в списке; null — загрузка или ошибка
   async function renderBookings(quiet){
     quiet = quiet === true;
@@ -7625,6 +7627,7 @@ var PF = (function(){
     }
     if(seq !== bookingsSeq) return true;
     dropStalePanels(list);
+    bookingsStudios = [...new Set(list.map(b => b.studioId).filter(Boolean))].slice(0, 50);
     // Начало брони меняет кнопки карточки без ответа сервера, поэтому тоже в отпечатке.
     const shown = JSON.stringify([list, list.map(b => hoursUntilIn(b.studioTz || 'Europe/Minsk', b.date, b.start) <= 0)]);
     if(quiet && shown === bookingsShown) return true;
@@ -7669,13 +7672,14 @@ var PF = (function(){
     if(successBooking && document.getElementById('successView').dataset.visible === 'true') return refreshSuccess();
     // Форма брони открыта — занятость проверит сервер, а сетку обновим, когда её закроют.
     if(document.getElementById('mainView').dataset.hidden === 'false' && panel.dataset.open !== 'true') return refreshBusyQuiet(forget);
-    return Promise.resolve(true);
+    return Promise.resolve('later');
   }
   let returnAt = 0, returnTimer = null;
   function refreshOnReturn(){
     // Разблокировка даёт несколько событий подряд — хватает одного запроса.
     if(document.hidden || Date.now() - returnAt < 1000) return;
-    returnAt = usedAt = Date.now();
+    returnAt = Date.now();
+    liveBusy = false;   // запрос, начатый до блокировки, мог зависнуть
     clearTimeout(returnTimer);
     const delays = [2000, 5000];
     const run = async () => {
@@ -7688,11 +7692,36 @@ var PF = (function(){
   document.addEventListener('visibilitychange', refreshOnReturn);
   window.addEventListener('pageshow', e => { if(e.persisted) refreshOnReturn(); });
   if(tg) try{ tg.onEvent('activated', refreshOnReturn); }catch(e){}
-  // Экран открыт и без блокировки: раз в 30 секунд, пока он виден и им пользуются.
-  // Через 5 минут без касаний перестаём: забытая вкладка не давала бы базе уснуть.
-  let usedAt = Date.now();
-  window.addEventListener('pointerdown', () => { usedAt = Date.now(); }, { capture:true, passive:true });
-  setInterval(() => { if(!document.hidden && Date.now() - usedAt < 300000) refreshShown(); }, 30000);
+  // Экран открыт и без блокировки: раз в 10 секунд спрашиваем только номера последних
+  // изменений площадок — сервер отвечает из памяти, без базы. Номера прежние — ничего не
+  // грузим. Раз в 5 минут перечитываем в любом случае: внешний календарь площадки
+  // подтягивается только при загрузке. Рост нагрузки — photostudio-backend/docs/SCALING.md.
+  let liveMark = null, liveFullAt = Date.now(), liveBusy = false;
+  const LIVE_FULL_MS = 300000;
+  function shownStudios(){
+    if(bookingsView.dataset.visible === 'true') return bookingsStudios;
+    return document.getElementById('catalogView').dataset.visible !== 'true' && TENANT_ID ? [TENANT_ID] : [];
+  }
+  async function checkChanges(){
+    if(document.hidden || liveBusy) return;
+    const ids = shownStudios();
+    if(!ids.length) return;
+    liveBusy = true;
+    try{
+      const age = Date.now() - liveFullAt;
+      let mark = liveMark;
+      try{
+        const res = await fetch(API_BASE + '/api/changes?ids=' + ids.map(encodeURIComponent).join(','));
+        if(res.ok) mark = JSON.stringify(await res.json());
+        else if(res.status === 404) mark = null;   // сервер без этого роута — грузим как раньше
+      }catch(e){}
+      if(mark ? mark === liveMark && age < LIVE_FULL_MS : age < 30000) return;
+      const ok = await refreshShown(true);
+      if(ok) liveFullAt = Date.now();
+      if(ok === true) liveMark = mark;   // не показали — номер прежний, проверим ещё раз
+    }finally{ liveBusy = false; }
+  }
+  setInterval(checkChanges, 10000);
 
   function openMyBookings(origin){
     haptic('light');
