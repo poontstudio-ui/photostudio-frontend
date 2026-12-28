@@ -2724,12 +2724,11 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .acc-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .25s ease;}
 .acc-item[data-open="true"] .acc-body{grid-template-rows:1fr;}
 .acc-body-inner{overflow:hidden;min-height:0;}
-.acc-body-content{padding:0 0 var(--gap) 40px;}
+/* содержимое темы — от левого края её иконки, а не от заголовка */
+.acc-body-content{padding:0 0 var(--gap);}
 .acc-text,.acc-fact{font-size:16px;line-height:1.5;color:var(--text-2);}
 .acc-text{white-space:pre-line;}
-/* правила посещения: группы по ответу, у запрета значок перечёркнут. Без отступа темы:
-   значки правил стоят под значком раздела, подписи — под его заголовком. */
-.acc-body-content:has(> .rules-g){padding-left:0;}
+/* правила посещения: группы по ответу, у запрета значок перечёркнут; подписи — под заголовком темы */
 .rules-g + .rules-g{margin-top:16px;padding-top:16px;border-top:1px solid var(--line);}
 .rules-h{margin-bottom:8px;font-size:14px;line-height:1.35;color:var(--text-2);}
 .rules-g ul{margin:0;padding:0;list-style:none;}
