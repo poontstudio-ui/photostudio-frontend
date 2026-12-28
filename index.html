@@ -2540,6 +2540,8 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .ts-chips:empty,.ts-note:empty{display:none;}
 .ts-chip{display:flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:transparent;color:var(--text);font-weight:500;}
 .ts-chip[data-on="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);}
+.yn{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;}
+.yn .ts-chip{justify-content:center;font-family:inherit;}
 .purpose-filter{display:flex;gap:8px;margin:16px -20px 0;padding:0 20px;overflow-x:auto;scrollbar-width:none;}
 .purpose-filter::-webkit-scrollbar{display:none;}
 .purpose-filter[hidden]{display:none;}
@@ -3321,6 +3323,13 @@ a.btn-primary.call-go{gap:10px;}
   <div class="field">
     <label for="phoneInput">Телефон</label>
     <input id="phoneInput" type="tel" autocomplete="tel">
+  </div>
+  <div class="field" id="makeupField" role="group" aria-labelledby="makeupLabel" hidden>
+    <label id="makeupLabel">Нужна ли гримёрка?</label>
+    <div class="yn">
+      <button class="ts-chip" type="button" data-makeup="yes" data-on="false" aria-pressed="false">Да</button>
+      <button class="ts-chip" type="button" data-makeup="no" data-on="false" aria-pressed="false">Нет</button>
+    </div>
   </div>
   <div class="field">
     <label for="noteInput">Комментарий (необязательно)</label>
@@ -6298,6 +6307,7 @@ var PF = (function(){
     document.getElementById('psPeople').textContent = state.people;
     document.getElementById('psPrice').textContent = ntMoney(q.total);
     document.getElementById('psDiscRow').hidden = true;   // скидка — строкой в раскладке ниже
+    askMakeup(hall);
     renderPanelExtras();   // у посуточной допы выбраны на странице — здесь блок пуст
     const br = document.getElementById('psBreak');
     br.hidden = false; br.textContent = q.rows.map(r => r[0] + ' — ' + ntMoney(r[1])).join('\n'); br.style.whiteSpace = 'pre-line';
@@ -6324,6 +6334,30 @@ var PF = (function(){
   const phoneInput=document.getElementById('phoneInput');
   const noteInput=document.getElementById('noteInput');
   const confirmBtn=document.getElementById('confirmBtn');
+  // «Нужна ли гримёрка?» — только у пространства с гримёрной, там ответ обязателен.
+  // «Назад» ответ не стирает; другое пространство или новая бронь — спрашиваем заново.
+  const makeupField=document.getElementById('makeupField');
+  let makeupNeed=null, makeupHallId=null;
+  function paintMakeup(){
+    makeupField.querySelectorAll('[data-makeup]').forEach(b => {
+      const on = makeupNeed !== null && (b.dataset.makeup === 'yes') === makeupNeed;
+      b.dataset.on = on ? 'true' : 'false';
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function askMakeup(hall){
+    if(makeupHallId !== hall.id){ makeupHallId = hall.id; makeupNeed = null; }
+    makeupField.hidden = !hall.makeupRoom;
+    paintMakeup();
+    validateForm();
+  }
+  makeupField.addEventListener('click', e => {
+    const b = e.target.closest('[data-makeup]'); if(!b) return;
+    makeupNeed = b.dataset.makeup === 'yes';
+    haptic('light');
+    paintMakeup();
+    validateForm();
+  });
   const verifyPanel=document.getElementById('verifyPanel');
   const verifyHint=document.getElementById('verifyHint');
   const verifyCodeInput=document.getElementById('verifyCodeInput');
@@ -6387,6 +6421,7 @@ var PF = (function(){
     const pack = timingFor(currentHall(), state.purpose).pack, psPack = document.getElementById('psPack');
     psPack.hidden = !(pack > 0);
     psPack.textContent = pack > 0 ? `Освободите пространство до ${minutesToLabel(endMinutes - pack)}: последние ${pack} мин брони — на сборы.` : '';
+    askMakeup(currentHall());
     renderPeople();   // вместимость зависит от пространства — обновляем при открытии
     document.getElementById('psBreak').style.whiteSpace = '';
     document.getElementById('confirmError').textContent = '';
@@ -6574,7 +6609,7 @@ var PF = (function(){
   });
 
   function validateForm(){
-    confirmBtn.disabled = !(nameInput.value.trim().length>1 && PF.isValid(phoneInput));
+    confirmBtn.disabled = !(nameInput.value.trim().length>1 && PF.isValid(phoneInput) && (makeupField.hidden || makeupNeed !== null));
   }
   nameInput.addEventListener('input', ()=>{
     validateForm();
@@ -6652,6 +6687,7 @@ var PF = (function(){
         name: nameInput.value.trim(),
         phone: PF.e164(phoneInput),
         comment: noteInput.value.trim() || undefined,
+        makeupRoomNeeded: makeupField.hidden ? undefined : makeupNeed,
         source: cameFromCatalog ? 'catalog' : 'direct',
       } : {
         hallId: state.hallId,
@@ -6662,6 +6698,7 @@ var PF = (function(){
         name: nameInput.value.trim(),
         phone: PF.e164(phoneInput),
         comment: noteInput.value.trim() || undefined,
+        makeupRoomNeeded: makeupField.hidden ? undefined : makeupNeed,
         packageHours: state.packageHours != null ? state.packageHours : undefined,
         // Цель аренды: от неё зависят цена и лимиты, сервер пересчитывает по ней же.
         purpose: state.purpose || undefined,
@@ -6691,6 +6728,7 @@ var PF = (function(){
           : row('Когда', `${esc(currentDate().toLocaleDateString('ru-RU',{day:'numeric',month:'long'}))}, ${minutesToLabel(start)}–${minutesToLabel(end)}`)) +
         row('Гостей', esc(state.people), true) +
         row('Дополнительно', esc(equipLine)) +
+        row('Гримёрка', makeupField.hidden ? '' : makeupNeed ? 'нужна' : 'не нужна') +
         row('Контакт', `${esc(nameInput.value.trim())}<br>${esc(phoneInput.value.trim())}`) +
         row('Ваша скидка', booking.clientDiscountPct && booking.discountPct == null ? '−' + esc(booking.clientDiscountPct) + '%' : '', true) +
         row('Итого', `${esc(booking.price)} ${CUR}`, true);
@@ -6698,6 +6736,7 @@ var PF = (function(){
       successNote = noTg ? { isPending } : null;
       renderSuccessNote();
       state.extras = {};
+      makeupNeed = null;
       closePanel();
       document.getElementById('mainView').dataset.hidden='true';
       document.getElementById('summaryBar').style.display='none';
@@ -6719,7 +6758,7 @@ var PF = (function(){
       if(nightlyOpen()){ EX_FREE = { key:'', map:null }; renderSummary(); }
       else if(hourExtras().length) loadExFree(exHourKey(), () => { renderPanelExtras(); renderSummary(); }, true);
     } finally{
-      confirmBtn.disabled=false;
+      validateForm();
       confirmBtn.textContent='Подтвердить бронь';
     }
   }
