@@ -6346,7 +6346,6 @@ var PF = (function(){
     askList = hallQuestions(hall);
     askFields.innerHTML = askList.map((q, i) => {
       const label = esc(q.text) + (q.required ? '' : ' (необязательно)'), id = 'ask' + i;
-      if(q.type === 'text') return `<div class="field"><label for="${id}">${label}</label><input id="${id}" data-ask="${i}" type="text" maxlength="300" autocomplete="off" value="${esc(askVals[q.id] || '')}"></div>`;
       const ctl = q.type === 'num'
         ? '<div class="ask-num"><div class="sb-guests"><button type="button" data-d="-1" aria-label="Меньше">−</button><span class="sb-guests-n" aria-live="polite"><b></b></span><button type="button" data-d="1" aria-label="Больше">+</button></div></div>'
         : '<div class="yn">' + askOptions(q).map(([t], n) => `<button class="ts-chip" type="button" data-n="${n}">${esc(t)}</button>`).join('') + '</div>';
@@ -6361,20 +6360,20 @@ var PF = (function(){
       if(q.type === 'num'){
         box.querySelector('b').textContent = v == null ? '—' : v;
         box.querySelector('[data-d="-1"]').disabled = v === 0;
-      } else if(q.type !== 'text') box.querySelectorAll('[data-n]').forEach(b => {
+      } else box.querySelectorAll('[data-n]').forEach(b => {
         const on = v != null && askOptions(q)[b.dataset.n][1] === v;
         b.dataset.on = on ? 'true' : 'false';
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
     });
   }
-  function askDone(){ return askList.every(q => !q.required || (askVals[q.id] != null && askVals[q.id] !== '')); }
+  function askDone(){ return askList.every(q => !q.required || askVals[q.id] != null); }
   // Гримёрка у сервера — отдельное поле брони, остальные ответы — общим списком.
   function askBody(){
     const out = { makeupRoomNeeded: undefined, answers: undefined };
     askList.forEach(q => {
       const v = askVals[q.id];
-      if(v == null || v === '') return;
+      if(v == null) return;
       if(q.id === 'makeup') out.makeupRoomNeeded = v; else (out.answers = out.answers || {})[q.id] = v;
     });
     return out;
@@ -6389,10 +6388,6 @@ var PF = (function(){
     }
     haptic('light');
     paintAsk();
-    validateForm();
-  });
-  askFields.addEventListener('input', e => {
-    askVals[askList[e.target.dataset.ask].id] = e.target.value.trim();
     validateForm();
   });
   const verifyPanel=document.getElementById('verifyPanel');
