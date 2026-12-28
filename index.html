@@ -895,6 +895,167 @@ var EP = (function(){
 })();
 /* TG:END */
 </script>
+<script>
+/* NC:BEGIN — календарь ночей для посуточной аренды. Одинаков в приложении клиента и в кабинете;
+   правила цены, сезонов и минимума ночей — зеркало lib/nightly.js (сервер пересчитывает всё сам). */
+(function(){
+  // Выбор — объект st, его держит страница:
+  //   s — настройки посуточной аренды; today — «сегодня» площадки; cur — валюта;
+  //   busy(d) — занята ли ночь d (названа по дате начала);
+  //   in, out — заезд и выезд; month — показанный месяц 'ГГГГ-ММ-01'; early, late — ранний заезд, поздний выезд.
+  var MON = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+  var MON1 = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+  function parse(s){ var p = s.split('-'); return new Date(+p[0], +p[1]-1, +p[2]); }
+  function ymd(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+  function add(s, n){ var d = parse(s); d.setDate(d.getDate() + n); return ymd(d); }
+  function diff(a, b){ return Math.round((parse(b) - parse(a)) / 864e5); }
+  function human(s){ var d = parse(s); return d.getDate() + ' ' + MON[d.getMonth()]; }
+  function weekend(d){ var w = parse(d).getDay(); return w === 5 || w === 6; }
+  function word(n){ var a = n % 10, b = n % 100; return (a === 1 && b !== 11) ? 'ночь' : (a >= 2 && a <= 4 && (b < 12 || b > 14)) ? 'ночи' : 'ночей'; }
+  function fromWord(n){ return n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'ночи' : 'ночей'); }
+  function hm(min){ return String(Math.floor(min/60)).padStart(2,'0') + ':' + String(min%60).padStart(2,'0'); }
+  function money(v, cur){ return (Math.round(v*100)/100).toString().replace('.', ',').replace('-', '−') + ' ' + cur; }
+  function esc(s){ return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function season(s, d){
+    var md = d.slice(5);
+    return (s.seasons || []).filter(function(z){
+      return z.from <= z.to ? (md >= z.from && md <= z.to) : (md >= z.from || md <= z.to);
+    })[0] || null;
+  }
+  function price(s, d){ var z = season(s, d), we = weekend(d); return z ? (we ? z.we : z.wd) : (we ? (s.priceWe != null ? s.priceWe : s.priceWd) : s.priceWd); }
+  function label(s, d){ var z = season(s, d); return z ? z.name : (weekend(d) ? 'пт–сб' : 'будни'); }
+  function minNights(s, a, b){
+    var m = s.minNights || 1;
+    for(var d = a; d < b; d = add(d, 1)){
+      if(weekend(d)) m = Math.max(m, s.minNightsWe || 1);
+      var z = season(s, d); if(z && z.min) m = Math.max(m, z.min);
+    }
+    return m;
+  }
+  function rangeFree(st, a, b){ for(var d = a; d < b; d = add(d, 1)) if(st.busy(d)) return false; return true; }
+  function outProblem(st, a, d){
+    if(d <= a) return 'before';
+    if(diff(a, d) > 31) return 'long';
+    if(!rangeFree(st, a, d)) return 'busy';
+    if(diff(a, d) < minNights(st.s, a, d)) return 'min';
+    return null;
+  }
+  function earlyOk(st){ return !!(st.s.early && st.in && !st.busy(add(st.in, -1))); }
+  function lateOk(st){ return !!(st.s.late && st.out && !st.busy(st.out)); }
+  // Сумма и раскладка. o: { guests, pct — личная скидка, extras: [{ id, name, price, unit, qty }] }.
+  function quote(st, o){
+    if(!st.in || !st.out) return null;
+    var s = st.s, n = diff(st.in, st.out), groups = [], idx = {}, m = function(v){ return money(v, st.cur); };
+    for(var d = st.in; d < st.out; d = add(d, 1)){
+      var lb = label(s, d), pr = price(s, d), k = lb + '|' + pr;
+      if(idx[k] == null){ idx[k] = groups.length; groups.push({ lb:lb, pr:pr, k:0 }); }
+      groups[idx[k]].k++;
+    }
+    var rows = groups.map(function(g){ return [g.k + ' × ' + m(g.pr) + ' (' + g.lb + ')', g.k * g.pr]; });
+    var over = s.guestsIncluded ? Math.max(0, (o.guests || 1) - s.guestsIncluded) : 0;
+    if(over && s.extraGuest) rows.push(['Гости сверх ' + s.guestsIncluded + ': ' + over + ' × ' + n + ' ' + word(n) + ' × ' + m(s.extraGuest), over * n * s.extraGuest]);
+    var early = !!st.early && earlyOk(st), late = !!st.late && lateOk(st);
+    if(early) rows.push(['Ранний заезд с ' + hm(s.early.from), s.early.price]);
+    if(late) rows.push(['Поздний выезд до ' + hm(s.late.to), s.late.price]);
+    var sum = function(){ return rows.reduce(function(a, r){ return a + r[1]; }, 0); };
+    // Личная скидка — на всё, кроме допов.
+    if(o.pct) rows.push(['Ваша скидка −' + o.pct + '%', -Math.round(sum() * o.pct) / 100]);
+    (o.extras || []).forEach(function(e){
+      if(!(e.qty > 0)) return;
+      rows.push([e.name + (e.qty > 1 ? ' × ' + e.qty : '') + (e.unit === 'night' ? ' × ' + n + ' ' + word(n) : ''), e.price * e.qty * (e.unit === 'night' ? n : 1)]);
+    });
+    return { n:n, rows:rows, total:Math.round(sum() * 100) / 100, early:early, late:late,
+      start:early ? s.early.from : s.checkIn, end:late ? s.late.to : s.checkOut };
+  }
+  function hint(st){
+    if(!st.in) return 'Выберите дату заезда. Цена под датой — за ночь.';
+    if(!st.out){
+      var m = minNights(st.s, st.in, add(st.in, 7));
+      return 'Заезд ' + human(st.in) + '. Теперь выберите дату выезда' + (m > 1 ? ' (на эти даты — от ' + fromWord(m) + ')' : '') + '.';
+    }
+    var n = diff(st.in, st.out);
+    return human(st.in) + ' — ' + human(st.out) + ', ' + n + ' ' + word(n) + '. Нажмите на дату, чтобы выбрать заново.';
+  }
+  // Месяц с ценами, подсказка и время заезда и выезда. Клики — wire().
+  function html(st){
+    var s = st.s, today = st.today;
+    if(!st.month) st.month = (st.in || today).slice(0, 7) + '-01';
+    var m = parse(st.month), y = m.getFullYear(), mo = m.getMonth();
+    var days = new Date(y, mo + 1, 0).getDate(), lead = (new Date(y, mo, 1).getDay() + 6) % 7;
+    var canPrev = st.month > today.slice(0, 7) + '-01', picking = st.in && !st.out;
+    var h = '<div class="nt-cal-h"><button type="button" data-nc-m="-1" aria-label="Предыдущий месяц"' + (canPrev ? '' : ' disabled') + '>‹</button><b>' + MON1[mo] + ' ' + y + '</b><button type="button" data-nc-m="1" aria-label="Следующий месяц">›</button></div><div class="nt-cal">';
+    ['пн','вт','ср','чт','пт','сб','вс'].forEach(function(w){ h += '<div class="nt-dw">' + w + '</div>'; });
+    for(var i = 0; i < lead; i++) h += '<div></div>';
+    for(var dd = 1; dd <= days; dd++){
+      var d = ymd(new Date(y, mo, dd)), cls = ['nt-d'], pr = '';
+      if(weekend(d)) cls.push('we');
+      if(season(s, d)) cls.push('se');
+      if(d < today) cls.push('past');
+      else {
+        var busy = st.busy(d);
+        if(busy) cls.push('busy'); else pr = String(price(s, d));
+        if(picking){
+          if(d === st.in) cls.push('in', 'solo');
+          else if(!outProblem(st, st.in, d)) cls.push('can');
+          else if(d > st.in) cls.push('off');
+          else if(!busy) cls.push('can');
+        } else if(!busy) cls.push('can');
+        if(st.in && st.out){
+          if(d === st.in) cls.push('in'); else if(d === st.out) cls.push('out'); else if(d > st.in && d < st.out) cls.push('mid');
+        }
+      }
+      h += '<button type="button" class="' + cls.join(' ') + '" data-d="' + d + '" aria-label="' + human(d) + (pr ? ', ' + pr + ' ' + esc(st.cur) + ' за ночь' : '') + '"><span class="n">' + dd + '</span><span class="p">' + (pr || '·') + '</span></button>';
+    }
+    return h + '</div><div class="nt-hint">' + esc(hint(st)) + '</div>' +
+      '<div class="nt-times"><div><small>Заезд</small><b>' + (st.in ? human(st.in) + ', ' : '') + 'с ' + hm(st.early && earlyOk(st) ? s.early.from : s.checkIn) + '</b></div>' +
+      '<div><small>Выезд</small><b>' + (st.out ? human(st.out) + ', ' : '') + 'до ' + hm(st.late && lateOk(st) ? s.late.to : s.checkOut) + '</b></div></div>';
+  }
+  // Галочки «Ранний заезд» и «Поздний выезд».
+  function timesHtml(st){
+    var s = st.s, h = '';
+    if(s.early){ var a = earlyOk(st); h += '<label class="' + (a ? '' : 'dis') + '"><input type="checkbox" data-nc-t="early"' + (st.early && a ? ' checked' : '') + (a ? '' : ' disabled') + '><span>Ранний заезд с ' + hm(s.early.from) + ' · +' + esc(money(s.early.price, st.cur)) + '<span class="why">' + (!st.in ? 'Сначала выберите даты' : a ? 'Накануне свободно' : 'Накануне живут гости, раньше ' + hm(s.checkIn) + ' не получится') + '</span></span></label>'; }
+    if(s.late){ var b = lateOk(st); h += '<label class="' + (b ? '' : 'dis') + '"><input type="checkbox" data-nc-t="late"' + (st.late && b ? ' checked' : '') + (b ? '' : ' disabled') + '><span>Поздний выезд до ' + hm(s.late.to) + ' · +' + esc(money(s.late.price, st.cur)) + '<span class="why">' + (!st.out ? 'Сначала выберите даты' : b ? 'В день выезда никто не заезжает' : 'В день выезда заезжают следующие гости') + '</span></span></label>'; }
+    return h;
+  }
+  // Тап по дате. Возвращает текст, почему дату выбрать нельзя, или null — выбор изменился.
+  function pick(st, d){
+    if(d < st.today) return '';
+    if(!st.in || st.out){
+      if(st.busy(d)) return 'Эта ночь занята — выберите другую дату заезда.';
+      st.in = d; st.out = null; st.early = false; st.late = false; return null;
+    }
+    if(d === st.in){ st.in = null; return null; }
+    var pr = outProblem(st, st.in, d);
+    if(!pr){ st.out = d; return null; }
+    if(pr === 'before' || pr === 'busy'){
+      if(!st.busy(d)){ st.in = d; return null; }
+      return pr === 'busy' ? 'Между заездом и выездом есть занятые ночи.' : 'Эта ночь занята.';
+    }
+    if(pr === 'min') return 'На эти даты — от ' + fromWord(minNights(st.s, st.in, d)) + ' (выходные или сезон).';
+    return 'Не больше 31 ночи за одну бронь.';
+  }
+  // Обработчики для разметки html() и timesHtml() внутри box. onChange('pick' | 'month' | 'time').
+  function wire(box, st, onChange){
+    box.querySelectorAll('[data-nc-m]').forEach(function(b){ b.onclick = function(){
+      var d = parse(st.month); d.setMonth(d.getMonth() + +b.dataset.ncM); st.month = ymd(d); onChange('month');
+    }; });
+    box.querySelectorAll('.nt-d').forEach(function(b){ b.onclick = function(){
+      var t = pick(st, b.dataset.d);
+      if(t === null) return onChange('pick');
+      var h = box.querySelector('.nt-hint'); if(t && h){ h.textContent = t; h.classList.add('warn'); }
+    }; });
+    box.querySelectorAll('[data-nc-t]').forEach(function(c){ c.onchange = function(){ st[c.dataset.ncT] = c.checked; onChange('time'); }; });
+  }
+  // Ответ /availability (день → отрезки) → занятые ночи: у таких дней занятость доходит до полуночи.
+  function busyNights(byDate){
+    return Object.keys(byDate || {}).filter(function(d){ return (byDate[d] || []).some(function(r){ return r.end >= 1440; }); });
+  }
+  window.NC = { parse:parse, ymd:ymd, add:add, diff:diff, human:human, word:word, fromWord:fromWord, hm:hm, money:money,
+    price:price, minNights:minNights, rangeFree:rangeFree, earlyOk:earlyOk, lateOk:lateOk,
+    quote:quote, html:html, timesHtml:timesHtml, wire:wire, busyNights:busyNights };
+})();
+/* NC:END */
+</script>
 <style>
 
 /* ============================================================
@@ -2447,8 +2608,8 @@ h1{margin:0;}
 .back-btn::before,.nt-cal-h button::before,.sp-close::before,#repeatHintClose::before,.city-select-caret::before,.acc-caret::before,.profile-item i::before{
   content:'';display:block;width:20px;height:20px;flex:none;background:currentColor;
   -webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat;}
-.back-btn,#ntPrev{--ic:var(--ic-left);}
-#ntNext,.profile-item i{--ic:var(--ic-right);}
+.back-btn,[data-nc-m="-1"]{--ic:var(--ic-left);}
+[data-nc-m="1"],.profile-item i{--ic:var(--ic-right);}
 .sp-close,#repeatHintClose{--ic:var(--ic-x);}
 .city-select-caret,.acc-caret{--ic:var(--ic-down);font-size:0;}
 .city-select-caret::before,.acc-caret::before{width:18px;height:18px;}
@@ -2541,7 +2702,9 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .ts-grid label{font-size:13px;letter-spacing:0;text-transform:none;gap:2px;min-width:0;}
 .ts-grid input{min-width:0;}
 .ts-chips{gap:8px;}
-.ts-chips:empty,.ts-note:empty{display:none;}
+.ts-chips:empty,.ts-note:empty,.ts-chips[hidden],.ts-grid label[hidden]{display:none;}
+.ts-grid[data-stay="true"]{grid-template-columns:1fr 1.3fr;}
+button.ts-chip{font-family:inherit;}
 .ts-chip{display:flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:transparent;color:var(--text);font-weight:500;}
 .ts-chip[data-on="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);}
 .yn{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;}
@@ -3125,11 +3288,13 @@ a.btn-primary.call-go{gap:10px;}
         <button class="catalog-mode-toggle" id="searchModeToggle" type="button">Найти по времени</button>
       </div>
       <div class="time-search" id="timeSearch" hidden>
+        <div class="ts-chips" id="tsModes" hidden><button type="button" class="ts-chip" data-stay="0" data-on="true" aria-pressed="true">По часам</button><button type="button" class="ts-chip" data-stay="1" data-on="false" aria-pressed="false">С ночёвкой</button></div>
         <div class="month-row" id="tsMonthRow"></div>
         <div class="date-row" id="tsDateRow"></div>
         <div class="ts-grid">
-          <label>С<input type="time" id="tsFrom" step="900" value="12:00"></label>
-          <label>До<input type="time" id="tsTo" step="900" value="15:00"></label>
+          <label data-ts="hour">С<input type="time" id="tsFrom" step="900" value="12:00"></label>
+          <label data-ts="hour">До<input type="time" id="tsTo" step="900" value="15:00"></label>
+          <label data-ts="stay" hidden>Ночей<input type="number" id="tsNights" min="1" max="31" value="1" inputmode="numeric"></label>
           <label>Сколько человек<input type="number" id="tsPeople" min="1" placeholder="любое"></label>
         </div>
         <div class="ts-chips" id="tsTypeChips"></div>
@@ -3496,6 +3661,7 @@ a.btn-primary.call-go{gap:10px;}
     <div class="month-row" id="rsMonthRow"></div>
     <div class="date-row" id="rsDateRow"></div>
     <div class="grid" id="rsGrid" data-fit="true"></div>
+    <div id="rsNight" hidden></div>
   </div>
   <div class="rs-sum" id="rsSum"></div>
   <div class="save-note" id="rsError" style="color:var(--red)"></div>
@@ -6167,70 +6333,44 @@ var PF = (function(){
 
   // ---------- Посуточная сдача (0065, флажок nightly) ----------
   // Зал с rentalMode:'nightly' бронируется датами заезда и выезда: календарь вместо
-  // сетки по часам. Правила цены, сезонов и минимума ночей — зеркало
-  // lib/nightly.js (сервер пересчитывает всё сам). «Ночь» названа по дате начала.
+  // сетки по часам. Сам календарь, цены и минимум ночей — общий модуль NC.
   function isNightly(h){ return !!h && h.rentalMode === 'nightly' && !!h.nightly; }
   function hourlyHalls(){ return HALLS.filter(h => !isNightly(h)); }
   function nightlyOpen(){ const h = openHallId && HALLS.find(x => x.id === openHallId); return isNightly(h) ? h : null; }
-  const N = { in:null, out:null, early:false, late:false, ex:{}, month:null, busy:{}, loading:{}, hallId:null };
-  const NT_MON = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
-  const NT_MON1 = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
-  function ntParse(s){ const p = s.split('-'); return new Date(+p[0], +p[1]-1, +p[2]); }
-  function ntYmd(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
-  function ntAdd(s, n){ const d = ntParse(s); d.setDate(d.getDate() + n); return ntYmd(d); }
-  function ntDiff(a, b){ return Math.round((ntParse(b) - ntParse(a)) / 864e5); }
-  function ntHuman(s){ const d = ntParse(s); return d.getDate() + ' ' + NT_MON[d.getMonth()]; }
+  const N = { in:null, out:null, early:false, late:false, ex:{}, month:null, sets:{}, loading:{} };
+  const ntAdd = NC.add, ntDiff = NC.diff, ntHuman = NC.human, ntWord = NC.word, ntHm = NC.hm;
+  const ntMoney = v => NC.money(v, CUR);
   function ntToday(){ return dateKey(businessToday()); }
-  function ntWe(d){ const w = ntParse(d).getDay(); return w === 5 || w === 6; }
-  function ntWord(n){ const a = n % 10, b = n % 100; return (a === 1 && b !== 11) ? 'ночь' : (a >= 2 && a <= 4 && (b < 12 || b > 14)) ? 'ночи' : 'ночей'; }
-  function ntFromWord(n){ return n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'ночи' : 'ночей'); }
-  function ntHm(min){ return String(Math.floor(min/60)).padStart(2,'0') + ':' + String(min%60).padStart(2,'0'); }
-  function ntMoney(v){ return (Math.round(v*100)/100).toString().replace('.', ',').replace('-', '−') + ' ' + CUR; }
-  function ntSeason(s, d){
-    const md = d.slice(5);
-    for(const z of (s.seasons || [])){
-      if(z.from <= z.to ? (md >= z.from && md <= z.to) : (md >= z.from || md <= z.to)) return z;
-    }
-    return null;
-  }
-  function ntPrice(s, d){ const z = ntSeason(s, d), we = ntWe(d); return z ? (we ? z.we : z.wd) : (we ? (s.priceWe != null ? s.priceWe : s.priceWd) : s.priceWd); }
-  function ntLabel(s, d){ const z = ntSeason(s, d); return z ? z.name : (ntWe(d) ? 'пт–сб' : 'будни'); }
-  function ntMin(s, a, b){
-    let m = s.minNights || 1;
-    for(let d = a; d < b; d = ntAdd(d, 1)){
-      if(ntWe(d)) m = Math.max(m, s.minNightsWe || 1);
-      const z = ntSeason(s, d); if(z && z.min) m = Math.max(m, z.min);
-    }
-    return m;
-  }
-  function nightlyReset(){ N.in = null; N.out = null; N.early = false; N.late = false; N.ex = {}; N.month = ntToday().slice(0, 7) + '-01'; N.busy = {}; N.loading = {}; }
+  // Выбор на экране пространства в том виде, в каком его ждёт NC.
+  function ntSt(hall){ N.s = hall.nightly; N.today = ntToday(); N.cur = CUR; N.busy = d => ntBusyNight(hall, d); return N; }
+  function nightlyReset(){ N.in = null; N.out = null; N.early = false; N.late = false; N.ex = {}; N.month = ntToday().slice(0, 7) + '-01'; N.sets = {}; N.loading = {}; }
   // Занятые ночи месяца: у дня, где бронь доходит до полуночи, ночь занята.
   async function nightlyFetchMonth(hall, monthStart){
-    const days = new Date(ntParse(monthStart).getFullYear(), ntParse(monthStart).getMonth() + 1, 0).getDate();
+    const ms = NC.parse(monthStart), days = new Date(ms.getFullYear(), ms.getMonth() + 1, 0).getDate();
     try{
       const res = await fetch(API_BASE + '/api/t/' + TENANT_ID + '/availability?hallId=' + encodeURIComponent(hall.id) +
         '&from=' + monthStart + '&days=' + days, { headers: authHeaders() });
       const data = res.ok ? await res.json() : null;
       if(!data || typeof data !== 'object' || Array.isArray(data)) return null;
-      return new Set(Object.keys(data).filter(d => (data[d] || []).some(r => r.end >= 1440)));
+      return new Set(NC.busyNights(data));
     }catch(e){ return null; }
   }
   async function nightlyLoadMonth(hall, monthStart){
     const key = hall.id + '|' + monthStart;
-    if(N.busy[key] || N.loading[key]) return;
+    if(N.sets[key] || N.loading[key]) return;
     N.loading[key] = true;
     // Не загрузилось — календарь покажется свободным, сервер всё равно проверит.
-    N.busy[key] = await nightlyFetchMonth(hall, monthStart) || new Set();
+    N.sets[key] = await nightlyFetchMonth(hall, monthStart) || new Set();
     delete N.loading[key];
     if(nightlyOpen() === hall) renderNightly();
   }
   // Уже загруженные месяцы перечитываем незаметно (см. refreshBusyQuiet).
   async function nightlyRefresh(hall){
-    const was = N.busy, pre = hall.id + '|';
+    const was = N.sets, pre = hall.id + '|';
     const months = Object.keys(was).filter(k => k.startsWith(pre)).map(k => k.slice(pre.length));
     const sets = await Promise.all(months.map(m => nightlyFetchMonth(hall, m)));
     const ok = sets.every(Boolean);
-    if(nightlyOpen() !== hall || N.busy !== was || panel.dataset.open === 'true') return ok && 'later';
+    if(nightlyOpen() !== hall || N.sets !== was || panel.dataset.open === 'true') return ok && 'later';
     const sig = set => [...set].sort().join();
     let changed = false;
     months.forEach((m, i) => {
@@ -6238,117 +6378,43 @@ var PF = (function(){
       was[pre + m] = sets[i]; changed = true;
     });
     if(!changed) return ok;
-    const taken = !!N.in && (N.out ? !ntRangeFree(hall, N.in, N.out) : ntBusyNight(hall, N.in));
+    const taken = !!N.in && (N.out ? !NC.rangeFree(ntSt(hall), N.in, N.out) : ntBusyNight(hall, N.in));
     if(taken){ N.in = null; N.out = null; N.early = false; N.late = false; }
     renderSummary();
-    const h = taken && document.getElementById('ntHint');
+    const h = taken && document.querySelector('#nightlySection .nt-hint');
     if(h){ h.textContent = 'Выбранные даты уже заняли. Выберите другие.'; h.classList.add('warn'); }
     return ok;
   }
   function ntBusyNight(hall, d){
-    const ms = d.slice(0, 8) + '01', set = N.busy[hall.id + '|' + ms];
+    const ms = d.slice(0, 8) + '01', set = N.sets[hall.id + '|' + ms];
     if(!set){ nightlyLoadMonth(hall, ms); return false; }
     return set.has(d);
   }
-  function ntRangeFree(hall, a, b){ for(let d = a; d < b; d = ntAdd(d, 1)) if(ntBusyNight(hall, d)) return false; return true; }
-  function ntOutProblem(hall, a, d){
-    const s = hall.nightly;
-    if(d <= a) return 'before';
-    if(ntDiff(a, d) > 31) return 'long';
-    if(!ntRangeFree(hall, a, d)) return 'busy';
-    if(ntDiff(a, d) < ntMin(s, a, d)) return 'min';
-    return null;
-  }
-  function ntEarlyOk(hall){ return !!(hall.nightly.early && N.in && !ntBusyNight(hall, ntAdd(N.in, -1))); }
-  function ntLateOk(hall){ return !!(hall.nightly.late && N.out && !ntBusyNight(hall, N.out)); }
   // Допы для посуточной брони: «за раз» и «за ночь», этого пространства или общие (0066).
   function ntExtras(hall){
     hall = hall || nightlyOpen();
     return (EQUIPMENT || []).filter(e => e.active !== false && (e.unit === 'flat' || e.unit === 'night') && exForHall(e, hall));
   }
   function nightlyQuote(hall){
-    if(!N.in || !N.out) return null;
-    const s = hall.nightly, n = ntDiff(N.in, N.out);
-    const groups = [], idx = {};
-    for(let d = N.in; d < N.out; d = ntAdd(d, 1)){
-      const lb = ntLabel(s, d), pr = ntPrice(s, d), k = lb + '|' + pr;
-      if(idx[k] == null){ idx[k] = groups.length; groups.push({ lb, pr, k:0 }); }
-      groups[idx[k]].k++;
-    }
-    const rows = groups.map(g => [g.k + ' × ' + ntMoney(g.pr) + ' (' + g.lb + ')', g.k * g.pr]);
-    const over = s.guestsIncluded ? Math.max(0, state.people - s.guestsIncluded) : 0;
-    if(over && s.extraGuest) rows.push(['Гости сверх ' + s.guestsIncluded + ': ' + over + ' × ' + n + ' ' + ntWord(n) + ' × ' + ntMoney(s.extraGuest), over * n * s.extraGuest]);
-    const early = N.early && ntEarlyOk(hall), late = N.late && ntLateOk(hall);
-    if(early) rows.push(['Ранний заезд с ' + ntHm(s.early.from), s.early.price]);
-    if(late) rows.push(['Поздний выезд до ' + ntHm(s.late.to), s.late.price]);
-    // Личная скидка — на всё, кроме допов (зеркало lib/nightly.js quoteStay).
-    if(MY_PCT) rows.push(['Ваша скидка −' + MY_PCT + '%', -Math.round(rows.reduce((a, r) => a + r[1], 0) * MY_PCT) / 100]);
-    const picked = [];
-    ntExtras().forEach(e => {
-      const k = Math.min(N.ex[e.id] || 0, exCap(e)); if(!(k > 0)) return;
-      const per = e.unit === 'night' ? n : 1;
-      rows.push([e.name + (k > 1 ? ' × ' + k : '') + (e.unit === 'night' ? ' × ' + n + ' ' + ntWord(n) : ''), e.price * k * per]);
-      picked.push({ id:e.id, qty:k });
-    });
-    const total = Math.round(rows.reduce((a, r) => a + r[1], 0) * 100) / 100;
-    return { n, rows, total, early, late, picked,
-      start: early ? s.early.from : s.checkIn, end: late ? s.late.to : s.checkOut };
-  }
-  function nightlyHint(hall){
-    if(!N.in) return { t:'Выберите дату заезда. Цена под датой — за ночь.' };
-    if(!N.out){
-      const m = ntMin(hall.nightly, N.in, ntAdd(N.in, 7));
-      return { t:'Заезд ' + ntHuman(N.in) + '. Теперь выберите дату выезда' + (m > 1 ? ' (на эти даты — от ' + ntFromWord(m) + ')' : '') + '.' };
-    }
-    const n = ntDiff(N.in, N.out);
-    return { t:ntHuman(N.in) + ' — ' + ntHuman(N.out) + ', ' + n + ' ' + ntWord(n) + '. Нажмите на дату, чтобы выбрать заново.' };
+    const extras = ntExtras(hall).map(e => ({ id:e.id, name:e.name, price:e.price, unit:e.unit, qty:Math.min(N.ex[e.id] || 0, exCap(e)) })).filter(e => e.qty > 0);
+    const q = NC.quote(ntSt(hall), { guests:state.people, pct:MY_PCT, extras });
+    if(q) q.picked = extras.map(e => ({ id:e.id, qty:e.qty }));
+    return q;
   }
   function renderNightly(){
     const box = document.getElementById('nightlySection'), hall = nightlyOpen();
     if(!box) return;
     box.style.display = hall ? '' : 'none';
     if(!hall) return;
-    const s = hall.nightly, today = ntToday();
-    if(!N.month) N.month = today.slice(0, 7) + '-01';
-    const m = ntParse(N.month), y = m.getFullYear(), mo = m.getMonth();
-    const days = new Date(y, mo + 1, 0).getDate(), lead = (new Date(y, mo, 1).getDay() + 6) % 7;
-    const canPrev = N.month > today.slice(0, 7) + '-01';
-    const picking = N.in && !N.out;
-    let h = '<div class="nt-cal-h"><button type="button" id="ntPrev" aria-label="Предыдущий месяц"' + (canPrev ? '' : ' disabled') + '>‹</button><b>' + NT_MON1[mo] + ' ' + y + '</b><button type="button" id="ntNext" aria-label="Следующий месяц">›</button></div><div class="nt-cal">';
-    ['пн','вт','ср','чт','пт','сб','вс'].forEach(w => { h += '<div class="nt-dw">' + w + '</div>'; });
-    for(let i = 0; i < lead; i++) h += '<div></div>';
-    for(let dd = 1; dd <= days; dd++){
-      const d = ntYmd(new Date(y, mo, dd)), cls = ['nt-d'];
-      let price = '';
-      if(ntWe(d)) cls.push('we');
-      if(ntSeason(s, d)) cls.push('se');
-      if(d < today) cls.push('past');
-      else {
-        const busy = ntBusyNight(hall, d);
-        if(busy) cls.push('busy'); else price = String(ntPrice(s, d));
-        if(picking){
-          if(d === N.in) cls.push('in', 'solo');
-          else if(!ntOutProblem(hall, N.in, d)) cls.push('can');
-          else if(d > N.in) cls.push('off');
-          else if(!ntBusyNight(hall, d)) cls.push('can');
-        } else if(!busy) cls.push('can');
-        if(N.in && N.out){
-          if(d === N.in) cls.push('in'); else if(d === N.out) cls.push('out'); else if(d > N.in && d < N.out) cls.push('mid');
-        }
-      }
-      h += '<button type="button" class="' + cls.join(' ') + '" data-d="' + d + '" aria-label="' + ntHuman(d) + (price ? ', ' + price + ' ' + esc(CUR) + ' за ночь' : '') + '"><span class="n">' + dd + '</span><span class="p">' + (price || '·') + '</span></button>';
-    }
-    h += '</div><div class="nt-hint" id="ntHint">' + esc(nightlyHint(hall).t) + '</div>';
-    h += '<div class="nt-times"><div><small>Заезд</small><b>' + (N.in ? ntHuman(N.in) + ', ' : '') + 'с ' + ntHm(N.early && ntEarlyOk(hall) ? s.early.from : s.checkIn) + '</b></div>' +
-      '<div><small>Выезд</small><b>' + (N.out ? ntHuman(N.out) + ', ' : '') + 'до ' + ntHm(N.late && ntLateOk(hall) ? s.late.to : s.checkOut) + '</b></div></div>';
+    const s = hall.nightly, st = ntSt(hall);
+    let h = NC.html(st);
     // допы
     const ex = ntExtras(), q0 = ex.length && nightlyQuote(hall);
     if(q0) loadExFree(exKey(N.in, q0.start, q0.end, N.out), renderSummary);
     else EX_FREE = { key:'', map:null };
     if(s.early || s.late || ex.length){
       h += '<div class="nt-sub">Допы</div><div class="nt-ex">';
-      if(s.early){ const ok = ntEarlyOk(hall); h += '<label class="' + (ok ? '' : 'dis') + '"><input type="checkbox" id="ntEarly"' + (N.early && ok ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>Ранний заезд с ' + ntHm(s.early.from) + ' · +' + esc(ntMoney(s.early.price)) + '<span class="why">' + (!N.in ? 'Сначала выберите даты' : ok ? 'Накануне домик свободен' : 'Накануне в домике живут гости — раньше ' + ntHm(s.checkIn) + ' не получится') + '</span></span></label>'; }
-      if(s.late){ const ok = ntLateOk(hall); h += '<label class="' + (ok ? '' : 'dis') + '"><input type="checkbox" id="ntLate"' + (N.late && ok ? ' checked' : '') + (ok ? '' : ' disabled') + '><span>Поздний выезд до ' + ntHm(s.late.to) + ' · +' + esc(ntMoney(s.late.price)) + '<span class="why">' + (!N.out ? 'Сначала выберите даты' : ok ? 'В день выезда никто не заезжает' : 'В день выезда заезжают следующие гости') + '</span></span></label>'; }
+      h += NC.timesHtml(st);
       h += EP.html(nightExOpts());
       h += '</div>';
     }
@@ -6360,11 +6426,7 @@ var PF = (function(){
     }
     box.innerHTML = '<div class="section-label">Даты</div>' + h;
     // события
-    document.getElementById('ntPrev').onclick = () => { const d = ntParse(N.month); d.setMonth(d.getMonth() - 1); N.month = ntYmd(d); renderNightly(); };
-    document.getElementById('ntNext').onclick = () => { const d = ntParse(N.month); d.setMonth(d.getMonth() + 1); N.month = ntYmd(d); renderNightly(); };
-    box.querySelectorAll('.nt-d').forEach(b => { b.onclick = () => nightlyPick(hall, b.dataset.d); });
-    const e1 = document.getElementById('ntEarly'); if(e1) e1.onchange = () => { N.early = e1.checked; renderSummary(); };
-    const l1 = document.getElementById('ntLate'); if(l1) l1.onchange = () => { N.late = l1.checked; renderSummary(); };
+    NC.wire(box, st, k => { if(k === 'pick') haptic('light'); if(k === 'month') renderNightly(); else renderSummary(); });
     EP.wire(box, nightExOpts);
     EP.refresh();
   }
@@ -6373,24 +6435,6 @@ var PF = (function(){
     const sum = (e, k) => e.price * (e.unit === 'night' ? n : 1) * k;
     return exOpts(list, N.ex, renderSummary, { sum, total:list.reduce((t, e) => t + sum(e, Math.min(N.ex[e.id] || 0, exCap(e))), 0),
       sub:hall.name + (N.in && N.out ? ' · ' + ntHuman(N.in) + ' — ' + ntHuman(N.out) : '') });
-  }
-  function nightlyPick(hall, d){
-    if(d < ntToday()) return;
-    haptic('light');
-    const warn = (t) => { const h = document.getElementById('ntHint'); if(h){ h.textContent = t; h.classList.add('warn'); } };
-    if(!N.in || N.out){
-      if(ntBusyNight(hall, d)) return warn('Эта ночь занята — выберите другую дату заезда.');
-      N.in = d; N.out = null; N.early = false; N.late = false; renderSummary(); return;
-    }
-    if(d === N.in){ N.in = null; renderSummary(); return; }
-    const pr = ntOutProblem(hall, N.in, d);
-    if(!pr){ N.out = d; renderSummary(); return; }
-    if(pr === 'before' || pr === 'busy'){
-      if(!ntBusyNight(hall, d)){ N.in = d; renderSummary(); return; }
-      return warn(pr === 'busy' ? 'Между заездом и выездом есть занятые ночи.' : 'Эта ночь занята.');
-    }
-    if(pr === 'min') return warn('На эти даты — от ' + ntFromWord(ntMin(hall.nightly, N.in, d)) + ' (выходные или сезон).');
-    if(pr === 'long') return warn('Не больше 31 ночи за одну бронь.');
   }
   // Нижняя плашка: итог и кнопка. hall == null — обзор студии, где все залы посуточные.
   function renderNightSummary(hall){
@@ -7831,7 +7875,7 @@ var PF = (function(){
     }
     const row=document.createElement('div');
     row.className='booking-card-actions';
-    if(!b.endDate){   // «Повторить» и «Перенести» для посуточных броней пока не поддержаны
+    if(!b.endDate){   // «Повторить» — только почасовые
       const rep=document.createElement('button');
       rep.className='booking-move-btn';
       rep.textContent='Повторить';
@@ -7855,7 +7899,7 @@ var PF = (function(){
       btn.className='booking-cancel-btn';
       btn.textContent='Отменить';
       btn.addEventListener('click', onCancelClick);
-      if(!b.endDate) row.appendChild(rs);
+      row.appendChild(rs);
       row.appendChild(btn);
     }
     card.appendChild(row);
@@ -8044,6 +8088,14 @@ var PF = (function(){
   function applyPendingSlot(ps){
     const hall = HALLS.find(h => h.id === ps.hallId);
     if(!hall){ return; }
+    if(ps.stay && isNightly(hall)){
+      openHall(hall.id);
+      if(ps.people > 0) state.people = Math.min(ps.people, hall.capacity);
+      N.month = ps.stay.checkIn.slice(0, 8) + '01';
+      N.in = ps.stay.checkIn; N.out = ps.stay.checkOut;
+      renderPeople(); renderSummary();
+      return;
+    }
     // openHall() ниже переводит сетку в режим 'days' ВСЕГДА (свой/чужой зал —
     // не важно), а на экране без прокрутки в нём только первые GRID_DAYS
     // столбцов; openHall к тому же сбрасывает прокрутку сетки в начало. Если
@@ -8197,6 +8249,7 @@ var PF = (function(){
     pkgSlots:null,           // пакетная бронь переносится только той же длительностью
     len:1,                   // длина нового блока по умолчанию — как у самой брони (в слотах)
     dates:[], date:'', busy:{},
+    night:null,              // посуточная бронь: выбор дат для календаря NC, вместо сетки по часам
   };
 
   function rsWallClock(){ return PGrid.wallClock(RS.tz); }
@@ -8363,28 +8416,64 @@ var PF = (function(){
   }
   // Цена на выбранном новом времени. Сервер уже назвал другую, и клиент её
   // увидел (409 PRICE_CHANGED) — для этого же выбора показываем её.
-  function rsSelKey(){ return JSON.stringify([pendingRescheduleId, RS.date, RG.sel.start, RG.sel.end]); }
+  function rsSelKey(){ return JSON.stringify(RS.night ? [pendingRescheduleId, RS.night.in, RS.night.out, RS.night.early, RS.night.late] : [pendingRescheduleId, RS.date, RG.sel.start, RG.sel.end]); }
   function rsShownPrice(){
     if(RS.ack && RS.ack.key === rsSelKey()) return RS.ack.price;
+    if(RS.night){ const q = rsNightQuote(); return q ? q.total : null; }
     return rsNewPrice(RS.date, RG.sel.start * RS.step, RG.sel.end * RS.step);
   }
   function rsShownFee(){
     if(RS.ack && RS.ack.key === rsSelKey()) return RS.ack.fee;
     return RS.fee ? (RS.fee.free ? 0 : RS.fee.amount) : null;
   }
+  // Посуточная: гости, допы и личная скидка — те, что в брони, меняются только даты.
+  function rsNightQuote(){
+    const b = RS.booking;
+    return NC.quote(RS.night, { guests:b.people || 1, pct:b.clientDiscountPct || 0, extras:Array.isArray(b.equipment) ? b.equipment : [] });
+  }
+  function rsReady(){ return RS.night ? !!(RS.night.in && RS.night.out) : rsSelValid(); }
+  // Месяцы занятости подгружаем по мере листания; ночи самой брони свободны для неё.
+  function rsNightBusy(d){
+    const st = RS.night, b = RS.booking, m = d.slice(0, 8) + '01';
+    if(d >= b.date && d < b.endDate) return false;
+    if(st.sets[m]) return st.sets[m].has(d);
+    if(!st.loading[m]){
+      const ms = NC.parse(m), days = new Date(ms.getFullYear(), ms.getMonth() + 1, 0).getDate();
+      st.loading[m] = api('GET', '/availability?hallId=' + encodeURIComponent(b.hallId) + '&from=' + m + '&days=' + days, null, RS.tenant)
+        .then(x => NC.busyNights(x), () => [])   // не загрузилось — сервер всё равно проверит
+        .then(list => { st.sets[m] = new Set(list); if(RS.night === st) rsRenderNight(); });
+    }
+    return false;
+  }
+  function rsRenderNight(){
+    const box = document.getElementById('rsNight'), st = RS.night, t = NC.timesHtml(st);
+    box.innerHTML = NC.html(st) + (t ? '<div class="nt-ex">' + t + '</div>' : '');
+    NC.wire(box, st, () => { haptic('light'); rsRenderNight(); });
+    rsRenderSum();
+  }
+  function rsOpenNight(booking){
+    const s = RS.hall && RS.hall.rentalMode === 'nightly' && RS.hall.nightly;
+    if(!s) throw new Error('not nightly');
+    const today = dateKey(rsToday()), ahead = booking.date >= today;
+    RS.night = { s, today, cur:RS.cfg.currency || CUR, busy:rsNightBusy, sets:{}, loading:{},
+      in:ahead ? booking.date : null, out:ahead ? booking.endDate : null, month:null,
+      early:!!s.early && booking.start === s.early.from, late:!!s.late && booking.end === s.late.to };
+    rsRenderNight();
+  }
   function rsRenderSum(){
     const box = document.getElementById('rsSum');
     const btn = document.getElementById('rsConfirmBtn');
-    if(rsSelValid()){
-      const mins = (RG.sel.end - RG.sel.start) * RS.step;
+    if(rsReady()){
+      const night = RS.night, mins = (RG.sel.end - RG.sel.start) * RS.step;
       const cur = (RS.cfg && RS.cfg.currency) || CUR;
       const np = rsShownPrice();
       const was = Number(RS.booking.price);
       box.dataset.state = 'ready';
-      const t = rsTime();
-      box.innerHTML = 'Новое время<b>' + esc(dateLabelFromISO(t.date)) + ', '
+      const t = night ? null : rsTime(), n = night && NC.diff(night.in, night.out);
+      box.innerHTML = (night ? 'Новые даты<b>' + esc(NC.human(night.in) + ' — ' + NC.human(night.out)) + ' · ' + n + ' ' + NC.word(n)
+        : 'Новое время<b>' + esc(dateLabelFromISO(t.date)) + ', '
         + minutesToLabel(t.start) + '–' + minutesToLabel(t.end) + (t.end > 1440 ? ' следующего дня' : '')
-        + ' · ' + durationLabelOf(mins) + '</b>'
+        + ' · ' + durationLabelOf(mins)) + '</b>'
         + (np != null ? '<span class="rs-price">Стоимость:<b>' + esc(gpMoney(np)) + ' ' + esc(cur) + '</b>'
             + (Math.abs(np - was) > 0.004 ? '(сейчас ' + esc(gpMoney(was)) + ')' : '') + '</span>' : '')
         + (RS.fee ? (!(rsShownFee() > 0)
@@ -8394,7 +8483,7 @@ var PF = (function(){
       btn.disabled = false;
     } else {
       box.dataset.state = '';
-      box.textContent = RS.pkgSlots
+      box.textContent = RS.night ? 'Выберите в календаре новые даты заезда и выезда' : RS.pkgSlots
         ? 'Пакет переносится целиком — выберите начало на сетке'
         : (rsHasSel() ? 'Слишком коротко — потяните нижний край брони' : 'Нажмите новое время начала на сетке');
       btn.disabled = true;
@@ -8456,17 +8545,25 @@ var PF = (function(){
       .catch(()=>{ RS.busy = {}; RS.busyFailed = true; });
   }
 
+  // «30 декабря, 12:00–15:00», у посуточной — «10 июля — 12 июля».
+  function bookingWhen(b){
+    return b.endDate ? dateLabelFromISO(b.date) + ' — ' + dateLabelFromISO(b.endDate)
+      : dateLabelFromISO(b.date) + ', ' + minutesToLabel(b.start) + '–' + minutesToLabel(b.end);
+  }
   async function openReschedule(booking){
     pendingRescheduleId = booking.id;
     pendingRescheduleTenant = booking.studioId || null;
     pendingRescheduleHall = booking.hallId || null;
     RS.booking = booking;
     RS.tenant = booking.studioId || TENANT_ID;
+    RS.night = null;
+    document.getElementById('rsNight').hidden = !booking.endDate;
+    document.getElementById('rsNight').innerHTML = booking.endDate ? '<div class="rs-loading">Загружаем свободные даты…</div>' : '';
+    ['rsMonthRow', 'rsDateRow', 'rsGrid'].forEach(id => { document.getElementById(id).style.display = booking.endDate ? 'none' : ''; });
     rsClearSel();
     const hall = booking.hallName || hallName(booking.hallId);
     document.getElementById('reschedulePanelText').innerHTML =
-      `<b>${esc(hall)}</b><br>Сейчас: ${esc(dateLabelFromISO(booking.date))}, `+
-      `${minutesToLabel(booking.start)}–${minutesToLabel(booking.end)}`;
+      `<b>${esc(hall)}</b><br>Сейчас: ${esc(bookingWhen(booking))}`;
     document.getElementById('rsError').textContent = '';
     document.getElementById('rsSum').textContent = '';
     document.getElementById('rsGrid').innerHTML = '<div class="rs-loading">Загружаем свободное время…</div>';
@@ -8501,6 +8598,7 @@ var PF = (function(){
       // Неподтверждённую заявку сервер переносит бесплатно — показываем так же.
       RS.fee = { free: !!tier.rescheduleFree || booking.status === 'pending', amount: feeOf(booking.price, Number.isInteger(bc.rescheduleFeePct) ? bc.rescheduleFeePct : 25),
                  pct: Number.isInteger(bc.rescheduleFeePct) ? bc.rescheduleFeePct : 25 };
+      if(booking.endDate) return rsOpenNight(booking);
       RS.pkgSlots = booking.packageHours != null
         ? Math.max(1, Math.round(booking.packageHours * 60 / RS.step)) : null;
       // Длина нового блока по умолчанию — как у самой брони.
@@ -8521,7 +8619,7 @@ var PF = (function(){
         rsRenderGrid();
       }
     }catch(e){
-      document.getElementById('rsGrid').innerHTML = '';
+      document.getElementById('rsGrid').innerHTML = document.getElementById('rsNight').innerHTML = '';
       document.getElementById('rsError').textContent = 'Не удалось загрузить свободное время. Попробуйте ещё раз.';
     }
   }
@@ -8529,12 +8627,12 @@ var PF = (function(){
     overlay.dataset.open='false';
     reschedulePanel.dataset.open='false';
     pendingRescheduleId=null; pendingRescheduleTenant=null; pendingRescheduleHall=null;
-    RS.booking=null; RS.ack=null; rsClearSel();
+    RS.booking=null; RS.ack=null; RS.night=null; rsClearSel();
   }
   document.getElementById('rsDismissBtn').addEventListener('click', closeReschedule);
   document.getElementById('rsConfirmBtn').addEventListener('click', async ()=>{
-    if(pendingRescheduleId===null || !rsSelValid()) return;
-    const { date, start, end } = rsTime();
+    if(pendingRescheduleId===null || !rsReady()) return;
+    const when = RS.night ? { checkIn:RS.night.in, checkOut:RS.night.out, early:rsNightQuote().early, late:rsNightQuote().late } : rsTime();
     const err=document.getElementById('rsError');
     err.textContent='';
     const btn=document.getElementById('rsConfirmBtn');
@@ -8545,7 +8643,7 @@ var PF = (function(){
         // version — какую бронь видел экран: если её уже изменили, сервер ответит 409.
         // Цена на новом времени и плата за перенос — те, что видел человек:
         // посчитано иначе — 409 PRICE_CHANGED, перенос не применится.
-        { date, start, end, version: RS.booking && RS.booking.version,
+        { ...when, version: RS.booking && RS.booking.version,
           expectedPriceMinor: shownPrice != null ? Math.round(shownPrice * 100) : undefined,
           expectedFeeMinor: shownFee != null ? Math.round(shownFee * 100) : undefined,
         }, pendingRescheduleTenant);
@@ -8569,11 +8667,11 @@ var PF = (function(){
       }
       if(bookingsView.dataset.visible==='true') renderBookings();
       // Время могли занять, пока панель была открыта — перечитываем занятость.
-      await rsLoadBusy();
-      rsRenderGrid();
+      if(RS.night){ RS.night.sets = {}; RS.night.loading = {}; rsRenderNight(); }
+      else if(RS.booking){ await rsLoadBusy(); rsRenderGrid(); }
     }finally{
       btn.textContent='Перенести';
-      btn.disabled = !rsSelValid();
+      btn.disabled = !RS.booking || !rsReady();
     }
   });
 
@@ -8581,7 +8679,7 @@ var PF = (function(){
     pendingCancelId=booking.id;
     pendingCancelVersion=booking.version;
     pendingCancelTenant=booking.studioId || null;
-    const when = `<b>${esc(dateLabelFromISO(booking.date))}, ${minutesToLabel(booking.start)}–${minutesToLabel(booking.end)}</b>`;
+    const when = `<b>${esc(bookingWhen(booking))}</b>`;
     const box = document.getElementById('cancelPanelText');
     const confirm = document.getElementById('cancelConfirmBtn');
     document.getElementById('cancelError').textContent='';
@@ -9058,8 +9156,9 @@ var PF = (function(){
   }
   function paintPurposeFilter(){
     const box = document.getElementById('purposeFilter');
-    document.getElementById('tsDaylightRow').hidden = !isPhotoSearch();
-    box.hidden = favMode || !selectedCity || cityPurposes.length < 2 || (!searchMode && !!studioSearch.value.trim());
+    const stay = searchMode && tsStay;   // у посуточных целей нет
+    document.getElementById('tsDaylightRow').hidden = stay || !isPhotoSearch();
+    box.hidden = stay || favMode || !selectedCity || cityPurposes.length < 2 || (!searchMode && !!studioSearch.value.trim());
     if(box.hidden) return;
     box.innerHTML = [{ code:'', label:'Все' }].concat(cityPurposes).map(p =>
       '<button type="button" class="ts-chip" data-code="' + esc(p.code) + '" data-on="' + (p.code === (purposeCode || '')) + '" aria-pressed="' + (p.code === (purposeCode || '')) + '">' +
@@ -9115,19 +9214,41 @@ var PF = (function(){
       tsRenderDates();
     });
   }
+  // «По часам» или «С ночёвкой». Переключатель есть только там, где в городе сдают на сутки.
+  let tsStay = false;
+  function tsPaintMode(has){
+    const box = document.getElementById('tsModes'), grid = document.querySelector('#timeSearch .ts-grid');
+    if(has != null) box.hidden = !has;
+    box.querySelectorAll('[data-stay]').forEach(b => { const on = (b.dataset.stay === '1') === tsStay; b.dataset.on = String(on); b.setAttribute('aria-pressed', String(on)); });
+    grid.dataset.stay = String(tsStay);
+    grid.querySelectorAll('[data-ts]').forEach(l => { l.hidden = (l.dataset.ts === 'stay') !== tsStay; });
+    paintPurposeFilter();
+  }
+  document.getElementById('tsModes').addEventListener('click', e => {
+    const b = e.target.closest('[data-stay]'); if(!b || (b.dataset.stay === '1') === tsStay) return;
+    haptic('light');
+    tsStay = !tsStay; tsSearched = false;
+    document.getElementById('tsNote').textContent = ''; catalogList.innerHTML = '';
+    tsPaintMode(); tsPaintTypes();
+  });
   // Фильтр типа — только то, что есть в выбранном городе (из справочника в 278
   // значений выбирать было бы нечего). Перестраивается при смене города.
-  let tsTypesCity = null;
+  let tsTypesCity = null, tsTypes = { hour:[], stay:[] };
   async function tsLoadTypeChips(){
-    const chips = document.getElementById('tsTypeChips');
     if(!selectedCity || tsTypesCity === selectedCity) return;
     const city = selectedCity;
-    let rows = [];
-    try{ rows = await fetch(API_BASE + '/api/search/types?city=' + encodeURIComponent(city)).then(r => r.json()); }catch(e){}
+    const load = q => fetch(API_BASE + '/api/search/types?city=' + encodeURIComponent(city) + q).then(r => r.json()).then(x => Array.isArray(x) ? x : []).catch(() => []);
+    const [hour, stay] = await Promise.all([load(''), load('&stay=1')]);
     if(city !== selectedCity) return;
-    tsTypesCity = city; tsType = null;
+    tsTypesCity = city; tsTypes = { hour, stay };
+    if(tsStay && !stay.length) tsStay = false;
+    tsPaintMode(stay.length > 0); tsPaintTypes();
+  }
+  function tsPaintTypes(){
+    const chips = document.getElementById('tsTypeChips');
+    tsType = null;
     chips.innerHTML = '';
-    (Array.isArray(rows) ? rows : []).forEach(function(t){
+    (tsStay ? tsTypes.stay : tsTypes.hour).forEach(function(t){
       const c = document.createElement('span');
       c.className = 'ts-chip'; c.dataset.type = t.code; c.dataset.on = 'false';
       c.textContent = HALL_TYPE_RU[t.code] || t.label || t.code;
@@ -9191,6 +9312,7 @@ var PF = (function(){
   async function runTimeSearch(){
     const note = document.getElementById('tsNote');
     if(!selectedCity){ note.textContent = 'Сначала выберите город.'; return; }
+    if(tsStay) return runStaySearch(note);
     const date = TS.date;
     const toMin = (v)=>{ const m=/^(\d{2}):(\d{2})$/.exec(v||''); return m ? (+m[1])*60+(+m[2]) : NaN; };
     const start = toMin(document.getElementById('tsFrom').value);
@@ -9221,7 +9343,29 @@ var PF = (function(){
     renderSearchResults(rows || [], date, start, end);
   }
 
-  function renderSearchResults(rows, date, start, end){
+  async function runStaySearch(note){
+    const checkIn = TS.date, nights = parseInt(document.getElementById('tsNights').value, 10);
+    const people = parseInt(document.getElementById('tsPeople').value, 10);
+    if(!(nights >= 1 && nights <= 31)){ note.textContent = 'Укажите, сколько ночей: от 1 до 31.'; return; }
+    const checkOut = NC.add(checkIn, nights), word = studioSearch.value.trim();
+    const qs = new URLSearchParams({ city: selectedCity, checkIn, checkOut });
+    if(tsType) qs.set('type', tsType);
+    if(word) qs.set('q', word);
+    if(people > 0) qs.set('people', people);
+    note.textContent = 'Ищем…';
+    tsSearched = true;
+    catalogList.innerHTML = '<div class="catalog-empty">Загрузка…</div>';
+    let rows;
+    try{ rows = await fetch(API_BASE + '/api/search/stays?' + qs).then(r=>r.json()); }
+    catch(e){ note.textContent = 'Не удалось выполнить поиск.'; catalogList.innerHTML=''; return; }
+    if(!searchMode || !tsStay || word !== studioSearch.value.trim()) return;
+    if(rows && rows.error){ note.textContent = rows.error; catalogList.innerHTML=''; return; }
+    note.textContent = 'Заезд ' + NC.human(checkIn) + ', выезд ' + NC.human(checkOut) + '.';
+    renderSearchResults(rows || [], checkIn, 0, 0, { checkIn, checkOut, nights });
+  }
+
+  function renderSearchResults(rows, date, start, end, stay){
+    if(!rows.length && stay){ catEmpty('На эти даты ничего не нашлось', 'Попробуйте другие даты. На выходные и в сезон площадки часто сдают от двух ночей.'); return; }
     if(!rows.length){ catEmpty('На это время ничего не нашлось', studioSearch.value.trim() ? 'Попробуйте другое время или уберите слово из поиска.' : 'Попробуйте другое время, бронь подлиннее или снимите фильтры.'); return; }
     catalogList.innerHTML = '';
     rows.forEach(r=>{
@@ -9233,7 +9377,7 @@ var PF = (function(){
       props.push('до ' + r.capacity + ' чел.');
       if(r.areaM2) props.push(r.areaM2 + ' м²');
       (r.typeFacts || []).forEach(t => props.push(t));
-      if(r.purpose === 'photo' || !r.purpose){
+      if(!stay && (r.purpose === 'photo' || !r.purpose)){
         if(r.daylight) props.push('естественный свет');
         if(r.constantLight) props.push('постоянный свет');
         if(r.strobeLight) props.push('импульсный свет');
@@ -9254,23 +9398,24 @@ var PF = (function(){
       el.className = 'search-result';
       el.innerHTML =
         '<div class="search-result-top"><span class="search-result-studio">'+esc(r.hallName)+'</span>'+
-          '<span class="search-result-price">'+esc(r.price)+' '+CUR+'</span></div>'+
+          '<span class="search-result-price">'+esc(r.price)+' '+esc(r.currency || CUR)+'</span></div>'+
         '<div class="search-result-hall">'+esc([r.studioName, r.address].filter(Boolean).join(' · '))+'</div>'+
         '<div class="search-result-meta">'+esc(props.join(' · '))+'</div>'+
-        '<button type="button">Выбрать это время</button>';
+        (stay ? '<div class="search-result-meta">'+esc('За ' + r.nights + ' ' + NC.word(r.nights) + ' · заезд с ' + NC.hm(r.checkIn) + ', выезд до ' + NC.hm(r.checkOut))+'</div>' : '')+
+        '<button type="button">'+(stay ? 'Выбрать эти даты' : 'Выбрать это время')+'</button>';
       const pplWanted = parseInt(document.getElementById('tsPeople').value, 10);
       el.querySelector('button').addEventListener('click', ()=>{
         haptic('medium');
         chooseStudioWithSlot(r.studioId, r.hallId, date, start, end,
-          Number.isInteger(pplWanted) && pplWanted > 0 ? Math.min(pplWanted, r.capacity) : null, r.purpose);
+          Number.isInteger(pplWanted) && pplWanted > 0 ? Math.min(pplWanted, r.capacity) : null, r.purpose, stay);
       });
       catalogList.appendChild(el);
     });
   }
 
   let pendingSlot = null;   // {hallId, date, start, end, people, fromSearch} — применить после bootStudio
-  function chooseStudioWithSlot(studioId, hallId, date, startMin, endMin, people, purpose){
-    pendingSlot = { hallId, date, start: startMin, end: endMin, people: people || null, purpose: purpose || null, fromSearch: true };
+  function chooseStudioWithSlot(studioId, hallId, date, startMin, endMin, people, purpose, stay){
+    pendingSlot = { stay: stay || null, hallId, date, start: startMin, end: endMin, people: people || null, purpose: purpose || null, fromSearch: true };
     chooseStudio(studioId);
   }
 
