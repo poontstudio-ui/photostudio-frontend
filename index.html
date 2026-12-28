@@ -2877,6 +2877,7 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .panel-head .back-btn{margin-left:-12px;flex:none;}
 .panel-head .panel-title{flex:1;min-width:0;margin:0;padding:10px 0;font-size:20px;line-height:1.2;}
 .panel-summary{margin-bottom:24px;padding:0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;}
+.panel-summary-row[hidden]{display:none;}      /* display:flex перебивает атрибут hidden */
 .panel-summary-row,.panel-summary-row + .panel-summary-row{padding:14px 0;gap:16px;border-top:0;border-bottom:1px solid var(--line);}
 .panel-summary-row .ps-value{font:400 14px/1.4 var(--f);}
 #psTime,#psPeople{font:400 13px/1.5 var(--f-mono);}
@@ -4588,7 +4589,7 @@ var PF = (function(){
   // Личная скидка могла появиться или смениться — перечитываем до брони (и после входа).
   function setMyPct(me){ MY_PCT = me && Number.isInteger(me.discountPct) ? me.discountPct : 0; }
   async function loadMyPct(){
-    try{ setMyPct(await api('GET', '/me')); renderPanelPrice(); renderSummary(); }catch(e){ /* сервер сверит цену сам */ }
+    try{ setMyPct(await api('GET', '/me')); PRICE_ACK = null; QUOTE_KEY = ''; renderPanelPrice(); renderSummary(); }catch(e){ /* сервер сверит цену сам */ }
   }
   function computePrice(){
     // Клиент уже согласился с суммой сервера для ровно этого выбора — показываем её.
@@ -4606,11 +4607,54 @@ var PF = (function(){
   // пишется, он присылает новую сумму. Запоминаем её за этим выбором: экран
   // показывает новую цену, повторное «Подтвердить» — явное согласие с ней.
   // Любое изменение выбора (время, гости, допы, пакет) — снова свой расчёт.
-  let PRICE_ACK = null;   // { key, price, minor }
+  // Ту же запись заполняет расчёт сервера (loadQuote), пока окно брони открыто.
+  let PRICE_ACK = null;   // { key, price, minor, pct?, rows? }
   function priceKey(){
+    if(nightlyOpen()){
+      const q = nightlyQuote(nightlyOpen());
+      return JSON.stringify([state.hallId, N.in, N.out, state.people, q && [q.early, q.late, q.picked]]);
+    }
     return JSON.stringify([state.hallId, dateKey(currentDate()), state.startMinutes, state.durationHours,
       state.people, state.packageHours, state.purpose || null,
       pickedExtras().map(x => [x.e.id, x.qty, x.hours])]);
+  }
+  // Что бронируем — для расчёта цены и для самой брони.
+  function slotBody(){
+    const nHall = nightlyOpen(), q = nHall && nightlyQuote(nHall);
+    if(nHall) return q && {
+      hallId: nHall.id, checkIn: N.in, checkOut: N.out, guests: state.people,
+      early: q.early || undefined, late: q.late || undefined,
+      extras: q.picked.length ? q.picked : undefined,
+    };
+    const extras = pickedExtras().map(x => ({ id:x.e.id, qty:x.qty, hours:x.hours }));
+    return {
+      hallId: state.hallId, date: dateKey(currentDate()),
+      start: state.startMinutes, end: state.startMinutes + Math.round(state.durationHours * 60),
+      people: state.people,
+      extras: extras.length ? extras : undefined,
+      packageHours: state.packageHours != null ? state.packageHours : undefined,
+      // Цель аренды: от неё зависят цена и лимиты, сервер пересчитывает по ней же.
+      purpose: state.purpose || undefined,
+    };
+  }
+  // Итог в окне брони — с сервера: свой расчёт виден только до его ответа. Цены и скидки
+  // могли поменять, пока страница была открыта. Не ответил — сумму всё равно сверит бронь.
+  let QUOTE_KEY = '', quoteTimer = null;
+  function loadQuote(){
+    const body = slotBody(), key = priceKey();
+    if(!body || QUOTE_KEY === key) return;
+    QUOTE_KEY = key;
+    clearTimeout(quoteTimer);
+    quoteTimer = setTimeout(() => {
+      api('POST', '/quote', body).then(q => {
+        if(QUOTE_KEY !== key || priceKey() !== key || panel.dataset.open !== 'true' || !Number.isInteger(q.priceMinor)) return;
+        PRICE_ACK = { key, price: q.priceMinor / 100, minor: q.priceMinor, pct: q.clientDiscountPct || 0,
+          // раскладка посуточной брони: { kind, label, price, qty, sum } → [текст, сумма], как в nightlyQuote
+          rows: q.rows && q.rows.map(r => [r.kind === 'nights' ? r.qty + ' × ' + ntMoney(r.price) + ' (' + r.label + ')'
+            : r.label + (r.qty > 1 ? ': ' + r.qty + ' × ' + ntMoney(r.price) : ''), r.sum]) };
+        renderPanelPrice(); renderSummary();
+      }, () => {});
+    }, 200);
   }
   function priceLabel(){ return (+computePrice().toFixed(2)).toString().replace(/\.00$/,''); }
 
@@ -4880,12 +4924,19 @@ var PF = (function(){
   function renderPanelPrice(){
     const el = document.getElementById('psPrice');
     if(!el) return;
-    if(nightlyOpen()) return;   // у посуточной брони итог считает nightlyOpenPanel
+    if(panel.dataset.open === 'true') loadQuote();
+    if(nightlyOpen()) return nightlyPanelPrice();
     const g = pricingHall().guestPricing, guests = guestPrice();
     el.textContent = `${priceLabel()} ${CUR}`;
     // Личная скидка — отдельной строкой над суммой; сервер назвал свою цену (PRICE_ACK) — без неё.
     const parts = priceParts(), own = parts.off > 0 && computePrice() === parts.price;
-    document.getElementById('psDiscRow').hidden = !own;
+    // Цены на странице устарели, но скидка в сумме сервера есть — говорим о ней без суммы.
+    const srvPct = !own && PRICE_ACK && PRICE_ACK.key === priceKey() ? PRICE_ACK.pct || 0 : 0;
+    document.getElementById('psDiscRow').hidden = !own && !srvPct;
+    if(srvPct){
+      document.getElementById('psDisc').textContent = `Ваша скидка −${srvPct}%`;
+      document.getElementById('psDiscSum').textContent = 'учтена';
+    }
     if(own){
       document.getElementById('psDisc').textContent = `Ваша скидка −${parts.own}%` + (extrasPrice() > 0 ? ', кроме допов' : '');
       document.getElementById('psDiscSum').textContent = `−${gpMoney(parts.off)} ${CUR}`;
@@ -4894,7 +4945,8 @@ var PF = (function(){
     if(!br) return;
     const rent = baseRoomPrice();
     const ex = extrasPrice(), withG = !!(g && guests > 0);
-    br.hidden = !(withG || ex > 0);
+    // Сервер назвал другую сумму — раскладка по старым ценам с ней не сойдётся.
+    br.hidden = !(withG || ex > 0) || Math.abs(computePrice() - parts.price) > 0.001;
     br.textContent = br.hidden ? '' :
       [gpRentApplies(g) ? 'аренда ' + gpMoney(rent) : '', withG ? gpGuests(state.people) + ' ' + gpMoney(guests) : '', ex > 0 ? 'допы ' + gpMoney(ex) : ''].filter(Boolean).join(' + ') + ' ' + CUR +
         (state.packageHours == null && fullDayPct(pricingHall(), state.durationHours) ? ', скидка за целый день −' + fullDayPct(pricingHall(), state.durationHours) + '% на аренду' : '') +
@@ -6311,15 +6363,27 @@ var PF = (function(){
     document.getElementById('psPack').hidden = true;
     document.getElementById('psTime').textContent = 'Заезд с ' + ntHm(q.start) + ', выезд до ' + ntHm(q.end) + ' · ' + q.n + ' ' + ntWord(q.n);
     document.getElementById('psPeople').textContent = state.people;
-    document.getElementById('psPrice').textContent = ntMoney(q.total);
-    document.getElementById('psDiscRow').hidden = true;   // скидка — строкой в раскладке ниже
     askQuestions(hall);
     renderPanelExtras();   // у посуточной допы выбраны на странице — здесь блок пуст
-    const br = document.getElementById('psBreak');
-    br.hidden = false; br.textContent = q.rows.map(r => r[0] + ' — ' + ntMoney(r[1])).join('\n'); br.style.whiteSpace = 'pre-line';
     overlay.dataset.open = 'true';
     panel.dataset.open = 'true';
+    openQuote();
   }
+  // Итог и раскладка посуточной брони: свой расчёт, а после ответа сервера — его.
+  function nightlyTotal(){
+    const q = nightlyQuote(nightlyOpen()); if(!q) return null;
+    const ack = PRICE_ACK && PRICE_ACK.key === priceKey() ? PRICE_ACK : null;
+    return { total: ack ? ack.price : q.total, rows: ack ? ack.rows || [] : q.rows };
+  }
+  function nightlyPanelPrice(){
+    const t = nightlyTotal(); if(!t) return;
+    document.getElementById('psPrice').textContent = ntMoney(t.total);
+    document.getElementById('psDiscRow').hidden = true;   // скидка — строкой в раскладке ниже
+    const br = document.getElementById('psBreak');
+    br.hidden = !t.rows.length; br.textContent = t.rows.map(r => r[0] + ' — ' + ntMoney(r[1])).join('\n'); br.style.whiteSpace = 'pre-line';
+  }
+  // Окно брони открыли — цену спрашиваем заново, даже если выбор прежний.
+  function openQuote(){ QUOTE_KEY = ''; renderPanelPrice(); }
 
   function renderAll(){
     applyHallMode();
@@ -6470,6 +6534,7 @@ var PF = (function(){
     renderPanelExtras();
     overlay.dataset.open='true';
     panel.dataset.open='true';
+    openQuote();
   }
   function closePanel(){
     overlay.dataset.open='false';
@@ -6713,42 +6778,24 @@ var PF = (function(){
   async function submitBooking(){
     const start=state.startMinutes, end=state.startMinutes+Math.round(state.durationHours*60);
     confirmErrorNote.textContent='';
-    const extras = pickedExtras().map(x => ({ id:x.e.id, qty:x.qty, hours:x.hours }));
-    const shownPrice = computePrice();
     confirmBtn.disabled=true;
     confirmBtn.textContent='Отправка…';
 
     try{
       const nHall = nightlyOpen(), nQ = nHall && nightlyQuote(nHall);
       if(nHall && !nQ) throw new Error('Выберите даты заезда и выезда');
-      const booking = await api('POST', '/bookings', nHall ? {
-        hallId: nHall.id, checkIn: N.in, checkOut: N.out, guests: state.people,
-        early: nQ.early || undefined, late: nQ.late || undefined,
-        extras: nQ.picked.length ? nQ.picked : undefined,
+      const booking = await api('POST', '/bookings', {
+        ...slotBody(),
         name: nameInput.value.trim(),
         phone: PF.e164(phoneInput),
         comment: noteInput.value.trim() || undefined,
         ...askBody(),
-        source: cameFromCatalog ? 'catalog' : 'direct',
-      } : {
-        hallId: state.hallId,
-        date: dateKey(currentDate()),
-        start, end,
-        people: state.people,
-        extras: extras.length ? extras : undefined,
-        name: nameInput.value.trim(),
-        phone: PF.e164(phoneInput),
-        comment: noteInput.value.trim() || undefined,
-        ...askBody(),
-        packageHours: state.packageHours != null ? state.packageHours : undefined,
-        // Цель аренды: от неё зависят цена и лимиты, сервер пересчитывает по ней же.
-        purpose: state.purpose || undefined,
         // Откуда пришёл клиент: 'catalog' — выбрал студию в каталоге платформы,
         // 'direct' — попал по прямой ссылке студии (deep link / ?tenant=).
         // Нужно для будущей комиссии; сервер значение перепроверяет.
         source: cameFromCatalog ? 'catalog' : 'direct',
         // Сумма, которую человек видел: не совпадёт с расчётом сервера — 409 PRICE_CHANGED.
-        expectedPriceMinor: Math.round(shownPrice * 100),
+        expectedPriceMinor: Math.round((nHall ? nightlyTotal().total : computePrice()) * 100),
         expectedCurrency: CUR,
       });
       PRICE_ACK = null;
@@ -6795,6 +6842,16 @@ var PF = (function(){
         confirmErrorNote.textContent = 'Цена изменилась: теперь ' + moneyBig(PRICE_ACK.price) + ' ' + CUR
           + '. Если согласны — нажмите «Подтвердить бронь» ещё раз.';
         renderPanelPrice(); renderSummary();
+        return;
+      }
+      if(e.code === 'ANSWERS_REQUIRED' && e.data && Array.isArray(e.data.questions)){
+        // Площадка добавила вопрос, пока страница была открыта: показываем его, прежние ответы остаются.
+        const hall = nightlyOpen() || currentHall();
+        hall.questions = e.data.questions;
+        askQuestions(hall);
+        const box = askFields.querySelector('[data-ask="' + askList.findIndex(q => q.required && askVals[q.id] == null) + '"]');
+        if(box) box.scrollIntoView({ block:'center' });
+        confirmErrorNote.textContent = 'У площадки появился новый вопрос. Ответьте на него и подтвердите бронь ещё раз.';
         return;
       }
       refreshGrid();
@@ -7595,7 +7652,7 @@ var PF = (function(){
     clearPhoneToken();
     clearBookingDraft();
     updateAuthUI();
-    if(MY_PCT){ MY_PCT = 0; renderPanelPrice(); renderSummary(); }
+    if(MY_PCT){ MY_PCT = 0; PRICE_ACK = null; QUOTE_KEY = ''; renderPanelPrice(); renderSummary(); }
     favForget();
     closeProfile();
   });
