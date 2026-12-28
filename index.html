@@ -506,7 +506,7 @@ var EP = (function(){
     return v;
   }
   function pad(n){ return String(n).padStart(2, '0'); }
-  function hm(min){ return pad(Math.floor(min / 60)) + ':' + pad(min % 60); }
+  function hm(min){ return pad(Math.floor(min / 60) % 24) + ':' + pad(min % 60); }   // 1500 — «01:00» следующего дня
   // Длительность без слов: «1:30», «4:00».
   function dur(min){ return Math.floor(min / 60) + ':' + pad(min % 60); }
 
@@ -1873,6 +1873,9 @@ img.img-broken{visibility:hidden;background:var(--surface-2);}
 /* Сетка переноса лежит на панели цвета --surface: клетки — фоном страницы, подписи — цветом панели. */
 #rsGrid .grid-cell{background:var(--bg);}
 #rsGrid .grid-hour{background:var(--surface);box-shadow:4px 0 0 var(--surface),0 -2px 0 var(--surface),0 2px 0 var(--surface);}
+/* Полночь в столбце, который продолжается в следующий день. */
+.grid-night{z-index:1;align-self:start;margin-top:-2px;border-top:1px dashed var(--text-3);pointer-events:none;}
+.grid-night span{position:sticky;left:50px;display:inline-block;padding:3px 6px;font-size:var(--fs-xs);line-height:1;color:var(--text-3);}
 /* Подписи часов липнут слева — выше любых блоков (выбор, занятость), иначе при
    горизонтальной прокрутке блок наезжает на колонку времени. */
 #grid .grid-hour{z-index:6;}
@@ -4253,6 +4256,32 @@ var PF = (function(){
     if(s0 < w.start*60 || e0 > w.end*60) return false;
     return !(Array.isArray(w.breaks) ? w.breaks : []).some(b => s0 < b.to*60 && e0 > b.from*60);
   }
+  // ---- Ночь после полуночи ----
+  // Закрытие после полуночи — end больше 24 («до 02:00» = 26), и эти часы относятся к дню
+  // открытия: столбец пятницы тянется до 02:00 субботы. У работающих круглосуточно столбец
+  // продолжается в следующий день до 06:00. Строки после полуночи — минуты больше 1440.
+  const NIGHT_MAX_H = 30;
+  function nightEndH(week, dow){
+    const w = week && week[dow], n = week && week[(dow + 1) % 7];
+    if(!w || w.end <= w.start) return 0;
+    return w.end === 24 && n && n.start === 0 && n.end > 0 ? NIGHT_MAX_H : w.end;
+  }
+  // Открыто ли пространство на [s0,e0) минут этого дня — с хвостом вчерашней ночи и завтрашним днём.
+  function weekOpenAt(week, dow, s0, e0){
+    if(s0 >= 1440 && s0 >= nightEndH(week, dow) * 60) return false;
+    return [-1, 0, 1].some(k => dayOpenAt(week[(dow + k + 7) % 7], s0 - k * 1440, e0 - k * 1440));
+  }
+  function addDay(d, n){ const x = new Date(d); x.setDate(d.getDate() + n); return x; }
+  // Занятость дня вместе со следующим: завтрашние отрезки — после 1440.
+  function withNextDay(list, next){ return list.concat(next.map(b => ({ ...b, start:b.start + 1440, end:b.end + 1440 }))); }
+  // Где в сетке стоит время брони: у «с 12:00 до 02:00» час ночи субботы — в столбце пятницы.
+  function nightPlace(week, date, startMin, today){
+    const d = new Date(String(date).slice(0, 10) + 'T00:00:00'), dow = d.getDay(), p = (dow + 6) % 7, prev = addDay(d, -1);
+    const late = !dayOpenAt(week[dow], startMin, startMin + 15) && nightEndH(week, p) * 60 > startMin + 1440;
+    return late && prev >= today ? { date:dateKey(prev), start:startMin + 1440 } : { date:dateKey(d), start:startMin };
+  }
+  function nextDayLine(row, col){ return `<div class="grid-night" style="grid-row:${row};grid-column:${col}"><span>следующий день</span></div>`; }
+
   // Сколько рабочих часов в дне (без перерывов).
   function dayOpenHours(w){
     if(!w || w.end <= w.start) return 0;
@@ -4280,6 +4309,7 @@ var PF = (function(){
     return WEEK_HOURS;
   }
   function dayWindow(date, hall){ return hallHours(hall)[date.getDay()]; }
+  function dayEndH(c){ return nightEndH(hallHours(c.hall), c.date.getDay()); }
 
   // «Сейчас» считаем в ТАЙМЗОНЕ СТУДИИ (STUDIO_TZ), а не по tz устройства и без
   // захардкоженного UTC+3. Стенные часы студии: { date:'YYYY-MM-DD', minutes }.
@@ -4470,6 +4500,7 @@ var PF = (function(){
     return Number.isInteger(p) && p > 0 && p <= 100 && hours >= 8 - 1e-9 ? p : 0;
   }
   function minuteRate(hall, rules, dow, minute){
+    if(minute >= 1440){ minute -= 1440; dow = (dow + 1) % 7; }   // после полуночи — ставки следующего дня
     for(const r of rules){
       if(Array.isArray(r.dow) && r.dow.length && !r.dow.includes(dow)) continue;
       if(minute >= r.from && minute < r.to) return r.rate;
@@ -4526,7 +4557,13 @@ var PF = (function(){
   // всё равно за ним — бронь с занятым допом он не примет.
   let EX_FREE = { key:'', map:null };
   function exKey(date, start, end, endDate){ return 'date=' + date + '&start=' + start + '&end=' + end + (endDate ? '&endDate=' + endDate : ''); }
-  function exHourKey(){ return exKey(dateKey(currentDate()), state.startMinutes, state.startMinutes + Math.round(state.durationHours * 60)); }
+  // Выбранное время как у брони: начало после полуночи — это уже следующая дата.
+  function slotTime(){
+    const over = state.startMinutes >= 1440, start = state.startMinutes - (over ? 1440 : 0);
+    const day = over ? addDay(currentDate(), 1) : currentDate();
+    return { day, date:dateKey(day), start, end:start + Math.round(state.durationHours * 60) };
+  }
+  function exHourKey(){ const t = slotTime(); return exKey(t.date, t.start, t.end); }
   function loadExFree(key, done, force){
     if(EX_FREE.key === key && !force) return;
     if(EX_FREE.key !== key) EX_FREE = { key, map:null };
@@ -4570,11 +4607,11 @@ var PF = (function(){
     return extrasCharge(pickedExtras().map(x => ({ price:x.e.price, unit:x.e.unit, qty:x.qty, hours:x.hours })), exHours());
   }
   function hourExOpts(){
-    const hours = exHours(), end = state.startMinutes + Math.round(state.durationHours * 60);
+    const hours = exHours(), t = slotTime();
     return exOpts(hourExtras(), state.extras, () => { renderPanelExtras(); renderSummary(); }, {
       cap:hourExCap, text:(e, n) => exByHours(e) ? String(+Math.min(n, hours).toFixed(2)).replace('.', ',') + ' ч' : n + ' шт.',
       sum:(e, n) => extrasCharge([exByHours(e) ? { price:e.price, unit:e.unit, hours:n } : { price:e.price, unit:e.unit, qty:n }], hours), total:extrasPrice(),
-      sub:[currentHall().name, currentDate().toLocaleDateString('ru-RU', { weekday:'short', day:'numeric', month:'long' }), minutesToLabel(state.startMinutes) + '–' + minutesToLabel(end)].join(' · ') });
+      sub:[currentHall().name, t.day.toLocaleDateString('ru-RU', { weekday:'short', day:'numeric', month:'long' }), minutesToLabel(t.start) + '–' + minutesToLabel(t.end)].join(' · ') });
   }
   function renderPanelExtras(){
     const box = document.getElementById('psExtras'), list = nightlyOpen() ? [] : hourExtras();
@@ -4638,10 +4675,9 @@ var PF = (function(){
       early: q.early || undefined, late: q.late || undefined,
       extras: q.picked.length ? q.picked : undefined,
     };
-    const extras = pickedExtras().map(x => ({ id:x.e.id, qty:x.qty, hours:x.hours }));
+    const extras = pickedExtras().map(x => ({ id:x.e.id, qty:x.qty, hours:x.hours })), t = slotTime();
     return {
-      hallId: state.hallId, date: dateKey(currentDate()),
-      start: state.startMinutes, end: state.startMinutes + Math.round(state.durationHours * 60),
+      hallId: state.hallId, date: t.date, start: t.start, end: t.end,
       people: state.people,
       extras: extras.length ? extras : undefined,
       packageHours: state.packageHours != null ? state.packageHours : undefined,
@@ -4680,6 +4716,7 @@ var PF = (function(){
     var rules = Array.isArray(ph.priceRules) ? ph.priceRules : [];
     if(rules.length){
       var dow = col.date.getDay(), sm = slot * SLOT_MIN;
+      if(sm >= 1440){ sm -= 1440; dow = (dow + 1) % 7; }
       for(const r of rules){
         if(Array.isArray(r.dow) && r.dow.length && !r.dow.includes(dow)) continue;
         if(sm >= r.from && sm < r.to){ if(r.minMin != null) minMin = r.minMin; break; }
@@ -5027,7 +5064,7 @@ var PF = (function(){
   function gridHourRange(){
     const cols = gridColumns();
     let a = 24, b = 0;
-    for(const c of cols){ const w = dayWindow(c.date, c.hall); if(w.end <= w.start) continue; a = Math.min(a, w.start); b = Math.max(b, w.end); }
+    for(const c of cols){ const w = dayWindow(c.date, c.hall); if(w.end <= w.start) continue; a = Math.min(a, w.start); b = Math.max(b, dayEndH(c)); }
     return b > a ? {start:a, end:b} : {start:0, end:0};
   }
   // То же окно, но в индексах слотов по SLOT_MIN.
@@ -5050,12 +5087,14 @@ var PF = (function(){
     return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
   }
   // Занятость показанных столбцов из памяти; null — хотя бы одного ещё не знаем.
+  // Сетка заходит за полночь — нужна занятость и следующего дня.
+  const nextKey = c => avKey(c.hall.id, dateKey(addDay(c.date, 1)));
   function knownBusy(){
     const out = {};
     for(const c of gridColumns()){
-      const v = AV.get(avKey(c.hall.id, dateKey(c.date)));
-      if(!v) return null;
-      out[c.key] = v;
+      const v = AV.get(avKey(c.hall.id, dateKey(c.date))), night = dayEndH(c) > 24, n = night && AV.get(nextKey(c));
+      if(!v || (night && !n)) return null;
+      out[c.key] = night ? withNextDay(v, n) : v;
     }
     return out;
   }
@@ -5063,15 +5102,21 @@ var PF = (function(){
   async function fetchBusy(){
     const seq = ++busySeq;
     if(!HALLS.length || !TENANT_ID || nightlyOpen() || !gridHall()){ BUSY = {}; return true; }
-    const cols = gridColumns(), keys = cols.map(c => [avKey(c.hall.id, dateKey(c.date)), c.key]);
-    const url = avUrl(gridMode()==='halls'
-      ? 'date=' + dateKey(currentDate())
-      : 'hallId=' + encodeURIComponent(gridHall().id) + '&from=' + dateKey(state.dates[0]) + '&days=' + state.dates.length);
+    const cols = gridColumns(), night = cols.some(c => dayEndH(c) > 24), byHall = gridMode() === 'halls', day = currentDate();
+    const keys = cols.map(c => [avKey(c.hall.id, dateKey(c.date)), c.key]);
+    // Следующий день: у списка пространств — вторым запросом, у дней — лишним днём в конце.
+    const nextKeys = !night ? [] : byHall ? cols.map(c => [nextKey(c), c.key])
+      : [cols[cols.length - 1]].map(c => [nextKey(c), dateKey(addDay(c.date, 1))]);
+    const urls = byHall ? [avUrl('date=' + dateKey(day))].concat(night ? avUrl('date=' + dateKey(addDay(day, 1))) : [])
+      : [avUrl('hallId=' + encodeURIComponent(gridHall().id) + '&from=' + dateKey(state.dates[0]) + '&days=' + (state.dates.length + (night ? 1 : 0)))];
     let data = null;
-    const req = avGet(url);
+    const req = Promise.all(urls.map(avGet));
     prefetchMonth();
-    try{ data = await req; }catch(e){ /* сеть — ниже покажем «не удалось загрузить» */ }
-    if(data) keys.forEach(([k, col]) => AV.set(k, data[col] || []));
+    try{ const got = await req; if(got.every(Boolean)) data = got; }catch(e){ /* сеть — ниже покажем «не удалось загрузить» */ }
+    if(data){
+      nextKeys.forEach(([k, col]) => AV.set(k, data[data.length - 1][col] || []));
+      keys.forEach(([k, col]) => AV.set(k, data[0][col] || []));
+    }
     else if(seq === busySeq && !knownBusy()) busyFailed = colsMemo;
     return !!data;
   }
@@ -5086,11 +5131,13 @@ var PF = (function(){
       const id = avKey(h.id, dates[0]) + '|' + dates.length;
       if(avMonths.has(id)) return;
       avMonths.add(id);
-      const keys = dates.map(d => avKey(h.id, d));
-      avGet(avUrl('hallId=' + encodeURIComponent(h.id) + '&from=' + dates[0] + '&days=' + dates.length)).then(data => {
+      const days = hallHours(h).some((d, i, week) => nightEndH(week, i) > 24)
+        ? dates.concat(dateKey(addDay(state.dates[state.dates.length - 1], 1))) : dates;
+      const keys = days.map(d => avKey(h.id, d));
+      avGet(avUrl('hallId=' + encodeURIComponent(h.id) + '&from=' + days[0] + '&days=' + days.length)).then(data => {
         if(!data) throw 0;
         // Уже известный день не трогаем: он мог прийти отдельным, более свежим ответом.
-        keys.forEach((k, i) => { if(!AV.has(k)) AV.set(k, data[dates[i]] || []); });
+        keys.forEach((k, i) => { if(!AV.has(k)) AV.set(k, data[days[i]] || []); });
         if(gridSectionEl.dataset.loading === 'true') renderGrid();
       }).catch(() => avMonths.delete(id));
     });
@@ -5098,9 +5145,8 @@ var PF = (function(){
 
   // free | busy | past | closed. slot — индекс по SLOT_MIN от полуночи.
   function cellState(col, slot){
-    const w = dayWindow(col.date, col.hall);
     const s0 = slot * SLOT_MIN, e0 = s0 + SLOT_MIN;
-    if(!dayOpenAt(w, s0, e0)) return 'closed';
+    if(!weekOpenAt(hallHours(col.hall), col.date.getDay(), s0, e0)) return 'closed';
     const now = studioWallClock();
     const key = dateKey(col.date);
     if(key < now.date || (key === now.date && s0 < now.minutes)) return 'past';
@@ -5325,6 +5371,8 @@ var PF = (function(){
         }
       });
     });
+    const mid = 1440 / SLOT_MIN;
+    if(start < mid && mid < end) html += nextDayLine(mid - start + 1, '2 / -1');
     // Выбор — один блок с временем и ручкой снизу.
     html += G.blockHtml();
     gridEl.dataset.slotmin = String(SLOT_MIN);
@@ -5425,7 +5473,7 @@ var PF = (function(){
     if(night) return nightlyRefresh(night);
     if(gridTouched || gridEl.dataset.dragging === 'true') return 'later';
     if(forget){
-      const shown = new Set(gridColumns().map(c => avKey(c.hall.id, dateKey(c.date))));
+      const shown = new Set(gridColumns().flatMap(c => [avKey(c.hall.id, dateKey(c.date)), nextKey(c)]));
       [...AV.keys()].forEach(k => { if(!shown.has(k)) AV.delete(k); });
       avMonths.clear();
     }
@@ -6090,7 +6138,7 @@ var PF = (function(){
     const time = `${minutesToLabel(sel.start*SLOT_MIN)}–${minutesToLabel(sel.end*SLOT_MIN)}`;
     const where = (gridMode()==='halls' && HALLS.length > 1)
       ? col.hall.name
-      : col.date.toLocaleDateString('ru-RU', { weekday:'short', day:'numeric', month:'short' });
+      : slotTime().day.toLocaleDateString('ru-RU', { weekday:'short', day:'numeric', month:'short' });
     const ownPct = priceParts().own;
     const mark = (state.packageHours != null ? ' · пакет' : '') + (ownPct ? ` · −${ownPct}%` : lastMinuteActive() ? ` · −${STUDIO_LASTMINUTE.pct}%` : '');
     total.innerHTML = esc(moneyBig(computePrice())) + ' <small>' + esc(CUR) + '</small>' + (mark ? '<small class="sb-mark">' + esc(mark) + '</small>' : '');
@@ -6528,12 +6576,12 @@ var PF = (function(){
   }).observe(overlay, { attributes:true, attributeFilter:['data-open'] });
 
   function openPanel(){
-    const endMinutes=state.startMinutes + Math.round(state.durationHours*60);
+    const t = slotTime(), endMinutes = t.end;
     document.getElementById('psHall').textContent = currentHall().name;
     document.getElementById('psDate').textContent =
-      currentDate().toLocaleDateString('ru-RU',{weekday:'short', day:'numeric', month:'long'});
+      t.day.toLocaleDateString('ru-RU',{weekday:'short', day:'numeric', month:'long'});
     document.getElementById('psTime').textContent =
-      `${minutesToLabel(state.startMinutes)}–${minutesToLabel(endMinutes)} · ${durationLabel()}`;
+      `${minutesToLabel(t.start)}–${minutesToLabel(endMinutes)}${endMinutes > 1440 ? ' следующего дня' : ''} · ${durationLabel()}`;
     // Сборы входят в бронь: клиент платит за всё время, но заканчивает раньше.
     const pack = timingFor(currentHall(), state.purpose).pack, psPack = document.getElementById('psPack');
     psPack.hidden = !(pack > 0);
@@ -6652,8 +6700,7 @@ var PF = (function(){
   // то есть 18:00 превращалось в «через 45 дней», и прошедших броней для
   // интерфейса не существовало вовсе. Сравниваем по времени точки, как сервер.
   function isPastBooking(b){
-    const today = dateKey(businessToday());
-    return b.date < today || (b.date === today && b.end <= businessNowMinutes());
+    return hoursUntilIn(STUDIO_TZ, b.endDate || b.date, b.end) <= 0;
   }
 
   // Поле телефона со страной (общий модуль PF, исходник _dev/phone-field.js):
@@ -6788,7 +6835,7 @@ var PF = (function(){
   }
 
   async function submitBooking(){
-    const start=state.startMinutes, end=state.startMinutes+Math.round(state.durationHours*60);
+    const { day, start, end } = slotTime();
     confirmErrorNote.textContent='';
     confirmBtn.disabled=true;
     confirmBtn.textContent='Отправка…';
@@ -6826,7 +6873,7 @@ var PF = (function(){
         (nHall
           ? row('Даты', `${esc(ntHuman(N.in))} — ${esc(ntHuman(N.out))} · ${nQ.n} ${ntWord(nQ.n)}`) +
             row('Время', `заезд с ${ntHm(booking.start)}, выезд до ${ntHm(booking.end)}`)
-          : row('Когда', `${esc(currentDate().toLocaleDateString('ru-RU',{day:'numeric',month:'long'}))}, ${minutesToLabel(start)}–${minutesToLabel(end)}`)) +
+          : row('Когда', `${esc(day.toLocaleDateString('ru-RU',{day:'numeric',month:'long'}))}, ${minutesToLabel(start)}–${minutesToLabel(end)}${end > 1440 ? ' следующего дня' : ''}`)) +
         row('Сколько человек', esc(state.people), true) +
         row('Дополнительно', esc(equipLine)) +
         row('Гримёрка', booking.makeupRoomNeeded == null ? '' : booking.makeupRoomNeeded ? 'нужна' : 'не нужна') +
@@ -7562,13 +7609,16 @@ var PF = (function(){
   function studioOpenStatus(){
     const now = businessNowMinutes(), today = businessToday();
     const works = d => !!d && d.end > d.start;
+    const till = h => (h > 24 ? h - 24 : h) + ':00';
+    const y = WEEK_HOURS[(today.getDay() + 6) % 7];   // ночь вчерашнего дня: «до 02:00»
+    if(works(y) && dayOpenAt(y, now + 1440, now + 1441)) return { open:true, text:'Сейчас открыто, до ' + till(y.end) };
     const w = WEEK_HOURS[today.getDay()];
     if(works(w) && now >= w.start*60 && now < w.end*60){
       const br = (w.breaks || []).find(b => now >= b.from*60 && now < b.to*60);
       if(br) return { open:false, text:'Сейчас перерыв до ' + br.to + ':00' };
       if(WEEK_HOURS.every(d => d.start === 0 && d.end === 24 && !(d.breaks || []).length)) return { open:true, text:'Открыто круглосуточно' };
       const next = (w.breaks || []).filter(b => b.from*60 > now).sort((a, b) => a.from - b.from)[0];
-      return { open:true, text:'Сейчас открыто, до ' + (next ? next.from : w.end) + ':00' };
+      return { open:true, text:'Сейчас открыто, до ' + till(next ? next.from : w.end) };
     }
     const DAYS = ['в воскресенье','в понедельник','во вторник','в среду','в четверг','в пятницу','в субботу'];
     for(let i = 0; i <= 7; i++){
@@ -8000,8 +8050,9 @@ var PF = (function(){
     // дата из поиска дальше этих первых 7 — выделенная клетка осталась бы за
     // краем экрана. Пересобираем окно ТОЧНО на дату брони: тогда она —
     // самый первый день и видна сразу, без пролистывания.
-    if(state.dates.slice(0, GRID_CLEAR).findIndex(d => dateKey(d) === ps.date) < 0){
-      state.dates = buildDatesForMonthWindow(new Date(ps.date + 'T00:00:00'));
+    const at = nightPlace(hallHours(hall), ps.date, ps.start, businessToday());
+    if(state.dates.slice(0, GRID_CLEAR).findIndex(d => dateKey(d) === at.date) < 0){
+      state.dates = buildDatesForMonthWindow(new Date(at.date + 'T00:00:00'));
     }
     // Назначение, под которое поиск нашёл окно: у него своя вместимость, минимум и цена.
     const psPurpose = ps.purpose ? purposeOf(hall, ps.purpose) : null;
@@ -8009,11 +8060,11 @@ var PF = (function(){
     if(Number.isInteger(ps.people) && ps.people > 0){
       state.people = Math.min(ps.people, pricingHall().capacity);
     }
-    const di = state.dates.findIndex(d => dateKey(d) === ps.date);
+    const di = state.dates.findIndex(d => dateKey(d) === at.date);
     if(di >= 0) state.dateIndex = di;
-    const startSlot = Math.round(ps.start / SLOT_MIN);
+    const startSlot = Math.round(at.start / SLOT_MIN);
     const slots = Math.max(1, Math.round((ps.end - ps.start) / SLOT_MIN));
-    const ok = setSel(ps.date, startSlot, startSlot + slots);
+    const ok = setSel(at.date, startSlot, startSlot + slots);
     renderGrid(); renderPeople(); renderSummary();
     const el = document.getElementById('repeatHint');
     const durMin = ps.end - ps.start;
@@ -8030,8 +8081,9 @@ var PF = (function(){
   function trySelectSameTime(startMin, durMin){
     const startSlot = Math.round(startMin / SLOT_MIN);
     const slots = Math.max(1, Math.round(durMin / SLOT_MIN));
+    const night = 1440 / SLOT_MIN;   // «в час ночи» у работающих до 02:00 — в конце столбца
     for(const c of gridColumns()){
-      if(setSel(c.key, startSlot, startSlot + slots)) { renderGrid(); renderPeople(); renderSummary(); return true; }
+      if(setSel(c.key, startSlot, startSlot + slots) || setSel(c.key, startSlot + night, startSlot + night + slots)) { renderGrid(); renderPeople(); renderSummary(); return true; }
     }
     clearSelection(); renderGrid(); renderPeople(); renderSummary();
     return false;
@@ -8152,21 +8204,26 @@ var PF = (function(){
     const [y,m,d] = rsWallClock().date.split('-').map(Number);
     return new Date(y, m-1, d);
   }
+  function rsDow(){ return new Date(RS.date + 'T00:00:00').getDay(); }
+  // Выбранное время переноса как у брони: после полуночи — следующая дата.
+  function rsTime(){
+    const start = RG.sel.start * RS.step, over = start >= 1440, d = new Date(RS.date + 'T00:00:00');
+    return { date: over ? dateKey(addDay(d, 1)) : RS.date, start: start - (over ? 1440 : 0), end: RG.sel.end * RS.step - (over ? 1440 : 0) };
+  }
   function rsDayWindow(dateStr){
     const wd = new Date(dateStr + 'T00:00:00').getDay();
     return (RS.hours && RS.hours[wd]) || { start:0, end:0 };
   }
   function rsSlotRange(){
     const w = rsDayWindow(RS.date);
-    return { start: Math.floor(w.start*60/RS.step), end: Math.ceil(w.end*60/RS.step) };
+    return { start: Math.floor(w.start*60/RS.step), end: Math.ceil(nightEndH(RS.hours, rsDow())*60/RS.step) };
   }
   function rsCellState(slot){
-    const w = rsDayWindow(RS.date);
     const s0 = slot * RS.step, e0 = s0 + RS.step;
-    if(!dayOpenAt(w, s0, e0)) return 'closed';
+    if(!RS.hours || !weekOpenAt(RS.hours, rsDow(), s0, e0)) return 'closed';
     const now = rsWallClock();
     if(RS.date < now.date || (RS.date === now.date && s0 < now.minutes)) return 'past';
-    const busy = RS.busy[RS.date] || [];
+    const busy = withNextDay(RS.busy[RS.date] || [], RS.busy[dateKey(addDay(new Date(RS.date + 'T00:00:00'), 1))] || []);
     // переносимая бронь — со своей подготовкой (снимок на брони), как проверяет сервер
     const myPrep = RS.booking && Number.isInteger(RS.booking.prepMin) ? RS.booking.prepMin : 0;
     return busyHit(busy, s0, e0, myPrep) ? 'busy' : 'free';
@@ -8179,7 +8236,8 @@ var PF = (function(){
     let minMin = ph && Number.isInteger(ph.purposeMinBookingMin) ? ph.purposeMinBookingMin : RS.minBookingMin;
     const rules = (ph && Array.isArray(ph.priceRules)) ? ph.priceRules : [];
     if(rules.length){
-      const dow = new Date(RS.date + 'T00:00:00').getDay(), sm = slot * RS.step;
+      let dow = new Date(RS.date + 'T00:00:00').getDay(), sm = slot * RS.step;
+      if(sm >= 1440){ sm -= 1440; dow = (dow + 1) % 7; }
       for(const r of rules){
         if(Array.isArray(r.dow) && r.dow.length && !r.dow.includes(dow)) continue;
         if(sm >= r.from && sm < r.to){ if(r.minMin != null) minMin = r.minMin; break; }
@@ -8267,6 +8325,8 @@ var PF = (function(){
         if(!on && rs >= 0){ html += `<div class="${cls}${flush(start + k)}" style="grid-column:2;grid-row:${rs+1} / ${k+1}"></div>`; rs = -1; }
       }
     });
+    const mid = 1440 / RS.step;
+    if(start < mid && mid < end) html += nextDayLine(mid - start + 1, '2');
     html += RG.blockHtml();
     wrap.innerHTML = html;
     rsRenderSum();
@@ -8321,8 +8381,9 @@ var PF = (function(){
       const np = rsShownPrice();
       const was = Number(RS.booking.price);
       box.dataset.state = 'ready';
-      box.innerHTML = 'Новое время<b>' + esc(dateLabelFromISO(RS.date)) + ', '
-        + minutesToLabel(RG.sel.start*RS.step) + '–' + minutesToLabel(RG.sel.end*RS.step)
+      const t = rsTime();
+      box.innerHTML = 'Новое время<b>' + esc(dateLabelFromISO(t.date)) + ', '
+        + minutesToLabel(t.start) + '–' + minutesToLabel(t.end) + (t.end > 1440 ? ' следующего дня' : '')
         + ' · ' + durationLabelOf(mins) + '</b>'
         + (np != null ? '<span class="rs-price">Стоимость:<b>' + esc(gpMoney(np)) + ' ' + esc(cur) + '</b>'
             + (Math.abs(np - was) > 0.004 ? '(сейчас ' + esc(gpMoney(was)) + ')' : '') + '</span>' : '')
@@ -8376,7 +8437,7 @@ var PF = (function(){
   // самой себя препятствием не является — вычитаем её из занятости.
   function rsLoadBusy(){
     const from = dateKey(RS.dates[0]);
-    const days = Math.min(RS.dates.length, 31);
+    const days = Math.min(RS.dates.length + 1, 32);   // и день после последнего: сетка заходит за полночь
     return api('GET', '/availability?hallId=' + encodeURIComponent(RS.booking.hallId)
         + '&from=' + from + '&days=' + days, null, RS.tenant)
       .then((byDate)=>{
@@ -8386,6 +8447,8 @@ var PF = (function(){
         if(Array.isArray(list[ownDate])){
           list[ownDate] = list[ownDate].filter(b => !(b.start >= own.start && b.end <= own.end));
         }
+        const ownNext = dateKey(addDay(new Date(ownDate + 'T00:00:00'), 1));
+        if(own.end > 1440 && Array.isArray(list[ownNext])) list[ownNext] = list[ownNext].filter(b => !(b.start === 0 && b.end === own.end - 1440));
         RS.busy = list;
         RS.busyFailed = false;
       })
@@ -8448,12 +8511,13 @@ var PF = (function(){
       const anchor = (own > today && (own.getFullYear() !== today.getFullYear() || own.getMonth() !== today.getMonth()))
         ? new Date(own.getFullYear(), own.getMonth(), 1) : today;
       RS.dates = buildDatesForMonthWindow(anchor);
-      RS.date = (own >= today) ? dateKey(own) : dateKey(RS.dates[0]);
+      const at = nightPlace(RS.hours, booking.date, booking.start, today);
+      RS.date = (own >= today) ? at.date : dateKey(RS.dates[0]);
       await rsLoadBusy();
       rsRenderMonths(); rsRenderDates(); rsRenderGrid();
       // Текущее время брони уже выделено — «перенести на час вперёд» это один тап.
-      if(RS.date === dateKey(own) && booking.start % RS.step === 0 && booking.end % RS.step === 0){
-        rsSetSel(booking.start / RS.step, booking.end / RS.step);
+      if(own >= today && at.start % RS.step === 0 && booking.end % RS.step === 0){
+        rsSetSel(at.start / RS.step, (at.start + booking.end - booking.start) / RS.step);
         rsRenderGrid();
       }
     }catch(e){
@@ -8470,9 +8534,7 @@ var PF = (function(){
   document.getElementById('rsDismissBtn').addEventListener('click', closeReschedule);
   document.getElementById('rsConfirmBtn').addEventListener('click', async ()=>{
     if(pendingRescheduleId===null || !rsSelValid()) return;
-    const date = RS.date;
-    const start = RG.sel.start * RS.step;
-    const end = RG.sel.end * RS.step;
+    const { date, start, end } = rsTime();
     const err=document.getElementById('rsError');
     err.textContent='';
     const btn=document.getElementById('rsConfirmBtn');
@@ -9132,11 +9194,12 @@ var PF = (function(){
     const date = TS.date;
     const toMin = (v)=>{ const m=/^(\d{2}):(\d{2})$/.exec(v||''); return m ? (+m[1])*60+(+m[2]) : NaN; };
     const start = toMin(document.getElementById('tsFrom').value);
-    const end = toMin(document.getElementById('tsTo').value) || 1440;   // «До 00:00» — до полуночи: 24:00 в поле времени не ввести
+    let end = toMin(document.getElementById('tsTo').value) || 1440;   // «До 00:00» — до полуночи: 24:00 в поле времени не ввести
     const people = parseInt(document.getElementById('tsPeople').value, 10);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){ note.textContent = 'Выберите дату.'; return; }
     if(!Number.isInteger(start) || !document.getElementById('tsTo').value){ note.textContent = 'Укажите время.'; return; }
-    if(end <= start){ note.textContent = 'Начало должно быть раньше конца.'; return; }
+    if(end === start){ note.textContent = 'Начало и конец совпадают.'; return; }
+    if(end < start) end += 1440;   // «с 22:00 до 02:00» — бронь через полночь
     if(date === dateKey(businessToday()) && start < businessNowMinutes()){ note.textContent = 'Это время уже прошло.'; return; }
     const qs = new URLSearchParams({ city: selectedCity, date, start, end });
     if(purposeCode) qs.set('purpose', purposeCode);
@@ -9154,7 +9217,7 @@ var PF = (function(){
     catch(e){ note.textContent = 'Не удалось выполнить поиск.'; catalogList.innerHTML=''; return; }
     if(!searchMode || purpose !== purposeCode || word !== studioSearch.value.trim()) return;   // пока ждали, фильтр сменили или поиск закрыли
     if(rows && rows.error){ note.textContent = rows.error; catalogList.innerHTML=''; return; }
-    note.textContent = '';
+    note.textContent = end > 1440 ? 'До ' + minutesToLabel(end) + ' следующего дня.' : '';
     renderSearchResults(rows || [], date, start, end);
   }
 
