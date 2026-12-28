@@ -2694,9 +2694,6 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .feat[hidden]{display:none;}      /* display:flex перебивает атрибут hidden */
 .feat-label{min-width:0;overflow-wrap:break-word;}
 .feat-qty{color:var(--text-2);white-space:nowrap;}
-/* чего в пространстве нет — в темах ниже гасим и зачёркиваем: это важно узнать до брони */
-.feat[data-on="false"]{color:var(--text-3);}
-.feat[data-on="false"] .feat-label{text-decoration:line-through;}
 /* Свёрнутый список: последняя видимая строка приглушена — намёк, что дальше есть ещё.
    Именно прозрачностью строк, а не маской: маска не умеет плавно исчезать и мигала при раскрытии. */
 .feat[data-tail]{transition:opacity .28s ease-out;}
@@ -2743,7 +2740,6 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .acc-text + .feat-grid,.acc-fact + .acc-text,.acc-fact + .feat-grid{margin-top:12px;}
 .acc-body-content .feat-grid{grid-template-columns:minmax(0,1fr);}
 .acc-body-content .feat{min-height:0;padding:6px 0;border:0;font-size:16px;}
-.acc-body-content .feat[data-on="false"]{color:var(--text-2);}
 /* пакеты */
 .pkg-title{margin-bottom:var(--gap);font:500 20px/1.25 var(--f);letter-spacing:-.01em;}
 .pkg-row{display:flex;flex-wrap:wrap;gap:8px;}
@@ -5611,7 +5607,7 @@ var PF = (function(){
     var hiddenN = lines.length - INCLUDED_COLLAPSED;
     box.innerHTML = '<div class="section-label">' + (choice ? 'Оснащение для ' + esc(HALL_PURPOSE_GEN[cur.code] || 'аренды') : 'Что входит в аренду') + '</div>' +
       '<div class="feat-grid">' + lines.map(function(x){
-        return '<div class="feat" data-on="true"><span class="feat-label">' + esc(x.label) +
+        return '<div class="feat"><span class="feat-label">' + esc(x.label) +
           (Number.isInteger(x.qty) && x.qty > 0 ? ' <span class="feat-qty">· ' + x.qty + ' шт.</span>' : '') + '</span></div>';
       }).join('') + '</div>' +
       (hiddenN > 0 ? '<button class="feat-more" type="button">Показать все · ' + lines.length + '</button>' : '');
@@ -5683,9 +5679,10 @@ var PF = (function(){
     });
   }
 
-  // Один пункт «есть/нет»: зачёркнутый серый = в зале такого нет.
-  function featHtml(label, on){
-    return '<div class="feat" data-on="'+(on?'true':'false')+'">' +
+  // Один пункт из того, что есть. Неотмеченное не показываем нигде: галочка не
+  // различает «нет» и «владелец не заполнил».
+  function featHtml(label){
+    return '<div class="feat">' +
       '<span class="feat-label">'+esc(label)+'</span></div>';
   }
 
@@ -5728,7 +5725,7 @@ var PF = (function(){
     if(!items.length){ box.innerHTML = ''; return; }
     var hidden = items.length - INCLUDED_COLLAPSED;
     box.innerHTML = '<div class="section-label">Пространство и удобства</div>' +
-      '<div class="feat-grid">' + items.map(function(it){ return featHtml(it.label, it.on); }).join('') + '</div>' +
+      '<div class="feat-grid">' + items.map(function(it){ return featHtml(it.label); }).join('') + '</div>' +
       (hidden > 0 ? '<button class="feat-more" type="button">Показать все · ' + items.length + '</button>' : '');
     var cells = box.querySelectorAll('.feat');
     var more = box.querySelector('.feat-more');
@@ -5756,9 +5753,9 @@ var PF = (function(){
       // а не свой у каждого зала.
       var own = sec.html ? sec.html(hall) : '';
       var text = own ? '' : ((sec.studioText ? a[sec.key] : hall[sec.key]) || '').trim();
-      var feats = (sec.hall || []).filter(function(x){ return HALL_PROPS[x.f]; })
-        .map(function(x){ return featHtml(x.label, !!hall[x.f]); })
-        .concat((sec.studio || []).map(function(x){ return featHtml(x.label, !!a[x.f]); }));
+      var feats = (sec.hall || []).filter(function(x){ return HALL_PROPS[x.f] && hall[x.f]; })
+        .concat((sec.studio || []).filter(function(x){ return a[x.f]; }))
+        .map(function(x){ return featHtml(x.label); });
       var facts = sec.facts ? sec.facts(hall) : [];
       if(!own && !text && !feats.length && !facts.length) return '';
       return '<div class="acc-item" data-open="false">' +
