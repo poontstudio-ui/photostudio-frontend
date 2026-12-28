@@ -3106,7 +3106,7 @@ a.btn-primary.call-go{gap:10px;}
           <div class="city-select-list" id="cityOptions" role="listbox"></div>
         </div>
       </div>
-      <input type="text" id="studioSearch" class="catalog-search" placeholder="Поиск площадки по названию" autocomplete="off" spellcheck="false">
+      <input type="text" id="studioSearch" class="catalog-search" placeholder="Название или тип площадки" autocomplete="off" spellcheck="false">
       <!-- Для чего сдаётся: один фильтр на каталог и на поиск по времени -->
       <div class="purpose-filter" id="purposeFilter" role="group" aria-label="Для чего пространство" hidden></div>
       <div class="catalog-links">
@@ -8819,8 +8819,8 @@ var PF = (function(){
         '<div class="cat-top"><div class="cat-name">'+esc(s.name)+'</div>' +
         (Number.isFinite(s.price) ? '<div class="cat-price">от '+esc(s.price)+' '+esc(cur)+'/ч</div>' : '') + '</div>' +
         (sub ? '<div class="cat-sub">'+esc(sub)+'</div>' : '') +
-        ((Number.isFinite(s.capacity) || blurb) ? '<div class="cat-blurb">'+
-          [Number.isFinite(s.capacity) ? 'до '+esc(s.capacity)+' чел.' : '', esc(blurb)].filter(Boolean).join(' · ')+'</div>' : '') +
+        ((s.typeLabel || Number.isFinite(s.capacity) || blurb) ? '<div class="cat-blurb">'+
+          [esc(s.typeLabel || ''), Number.isFinite(s.capacity) ? 'до '+esc(s.capacity)+' чел.' : '', esc(blurb)].filter(Boolean).join(' · ')+'</div>' : '') +
       '</div>';
     if(photos.length > 1) wireCardCarousel(row.querySelector('.cat-media'), photos);
     const favEl = row.querySelector('.cat-fav');
@@ -8851,7 +8851,7 @@ var PF = (function(){
     catch(e){ catEmpty('Не удалось выполнить поиск', NET_TEXT, ()=>renderStudioSearch(q)); return; }
     if(q !== studioSearch.value.trim()) return;   // пришёл ответ на устаревший запрос
     if(!Array.isArray(rows) || !rows.length){
-      catalogStudios = []; updateMapBtn(); catEmpty('Ничего не найдено', 'Проверьте название или найдите площадку по времени.'); return;
+      catalogStudios = []; updateMapBtn(); catEmpty('Ничего не найдено', 'Проверьте название или тип либо найдите площадку по времени.'); return;
     }
     rows.sort((a,b)=>{
       const ax = a.city === selectedCity ? 0 : 1, bx = b.city === selectedCity ? 0 : 1;
