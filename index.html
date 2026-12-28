@@ -2962,6 +2962,8 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .success-note{max-width:none;margin:24px 0 0;padding:18px 20px;border:1px solid var(--line-strong);border-radius:var(--r-md);font-size:14px;}
 .success-note .btn-ghost{margin-top:14px;}
 .success-actions{margin-top:auto;padding-top:32px;}
+#successFavBtn{display:flex;align-items:center;justify-content:center;gap:8px;}
+#successFavBtn svg{width:18px;height:18px;flex:none;}
 /* ---------- мои брони ---------- */
 .bookings-title{padding:12px 20px 0;font:500 30px/1.15 var(--f);letter-spacing:-.015em;}
 .header-link{margin:20px 20px 0;min-height:48px;padding:8px 16px;border-color:var(--line-strong);border-radius:var(--r-ctl);background:none;color:var(--text);font:500 14px/1.3 var(--f);}
@@ -3249,6 +3251,7 @@ a.btn-primary.call-go{gap:10px;}
     </div>
     <div class="success-actions">
       <button class="btn-primary" id="successMineBtn" type="button">Мои брони</button>
+      <button class="btn-ghost" id="successFavBtn" type="button">Добавить в избранное</button>
       <button class="btn-ghost" id="bookAnotherBtn" type="button">Назад к площадке</button>
     </div>
   </div>
@@ -6686,7 +6689,7 @@ var PF = (function(){
 
   // Экран после брони показывает её нынешний статус: пока он открыт, площадка может
   // подтвердить заявку или отменить бронь (см. refreshOnReturn).
-  let successBooking = null;   // { id, status }
+  let successBooking = null;   // { id, status, studioId }
   function paintSuccessStatus(status){
     const off = !BK_CANCELABLE.has(status) && status !== 'completed', wait = status === 'pending';
     document.getElementById('successTitle').textContent = status === 'declined' ? 'Заявка отклонена'
@@ -6749,7 +6752,8 @@ var PF = (function(){
       // Сообщения о решении студии приходят в Telegram; у входившего по телефону
       // без привязки их не будет — говорим об этом сразу.
       const noTg = booking.customerTelegramId == null && !(tg && tg.initData);
-      successBooking = { id: booking.id, status: booking.status };
+      successBooking = { id: booking.id, status: booking.status, studioId: TENANT_ID };
+      favPaintSuccess();
       paintSuccessStatus(booking.status);
       const row = (a, b, mono) => b ? '<div class="sx-row"><span>' + a + '</span><b' + (mono ? ' class="num"' : '') + '>' + b + '</b></div>' : '';
       document.getElementById('successDetail').innerHTML =
@@ -7612,6 +7616,12 @@ var PF = (function(){
   }
   if(linkTelegramPromptBtn) linkTelegramPromptBtn.addEventListener('click', ()=> startTelegramLink(linkTelegramPromptBtn));
   document.getElementById('successTgBtn').addEventListener('click', ()=> startTelegramLink(document.getElementById('successTgBtn')));
+  document.getElementById('successFavBtn').addEventListener('click', ()=>{
+    if(!successBooking) return;
+    haptic('light');
+    favToggle(successBooking.studioId);
+    favRepaint();   // и кнопка, и сердечко этой площадки в каталоге под экраном
+  });
   // «Мои брони» с экрана успеха: прячем его и открываем список — оттуда видно статус заявки.
   document.getElementById('successMineBtn').addEventListener('click', ()=>{
     document.getElementById('successView').dataset.visible='false';
@@ -8682,6 +8692,7 @@ var PF = (function(){
       const b = c.querySelector('.cat-fav'); if(b) favPaint(b, favHas(c._studioId));
     });
     if(_previewStudio) favPaint(document.getElementById('spFavBtn'), favHas(_previewStudio.id));
+    favPaintSuccess();
   }
   // Переключает отметку сразу (оптимистично) и сообщает серверу; не вышло — откат.
   function favToggle(id){
@@ -8724,9 +8735,18 @@ var PF = (function(){
     favRepaint();
     if(favMode) setFavMode(false);
   }
+  function favHeart(on){
+    return '<svg viewBox="0 0 24 24" fill="' + (on ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8Z"/></svg>';
+  }
+  // Кнопка на экране после брони: та же отметка, что и сердечко в каталоге, только со словами.
+  function favPaintSuccess(){
+    if(!successBooking) return;
+    const on = favHas(successBooking.studioId);
+    document.getElementById('successFavBtn').innerHTML = favHeart(on) + '<span>' + (on ? 'В избранном' : 'Добавить в избранное') + '</span>';
+  }
   function favPaint(btn, on){
     btn.dataset.on = on ? 'true' : 'false';
-    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="' + (on ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8Z"/></svg>';
+    btn.innerHTML = favHeart(on);
     btn.setAttribute('aria-label', on ? 'Убрать из избранного' : 'В избранное');
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
