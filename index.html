@@ -3117,8 +3117,8 @@ a.btn-primary.call-go{gap:10px;}
         <div class="month-row" id="tsMonthRow"></div>
         <div class="date-row" id="tsDateRow"></div>
         <div class="ts-grid">
-          <label>С<input type="time" id="tsFrom" step="1800" value="12:00"></label>
-          <label>До<input type="time" id="tsTo" step="1800" value="15:00"></label>
+          <label>С<input type="time" id="tsFrom" step="900" value="12:00"></label>
+          <label>До<input type="time" id="tsTo" step="900" value="15:00"></label>
           <label>Человек<input type="number" id="tsPeople" min="1" placeholder="любое"></label>
         </div>
         <div class="ts-chips" id="tsTypeChips"></div>
@@ -9020,10 +9020,12 @@ var PF = (function(){
     const date = TS.date;
     const toMin = (v)=>{ const m=/^(\d{2}):(\d{2})$/.exec(v||''); return m ? (+m[1])*60+(+m[2]) : NaN; };
     const start = toMin(document.getElementById('tsFrom').value);
-    const end = toMin(document.getElementById('tsTo').value);
+    const end = toMin(document.getElementById('tsTo').value) || 1440;   // «До 00:00» — до полуночи: 24:00 в поле времени не ввести
     const people = parseInt(document.getElementById('tsPeople').value, 10);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){ note.textContent = 'Выберите дату.'; return; }
-    if(!Number.isInteger(start) || !Number.isInteger(end) || end <= start){ note.textContent = 'Начало должно быть раньше конца.'; return; }
+    if(!Number.isInteger(start) || !document.getElementById('tsTo').value){ note.textContent = 'Укажите время.'; return; }
+    if(end <= start){ note.textContent = 'Начало должно быть раньше конца.'; return; }
+    if(date === dateKey(businessToday()) && start < businessNowMinutes()){ note.textContent = 'Это время уже прошло.'; return; }
     const qs = new URLSearchParams({ city: selectedCity, date, start, end });
     if(purposeCode) qs.set('purpose', purposeCode);
     if(tsType) qs.set('type', tsType);
@@ -9043,7 +9045,7 @@ var PF = (function(){
   }
 
   function renderSearchResults(rows, date, start, end){
-    if(!rows.length){ catEmpty('На это время всё занято', 'Попробуйте другое время или снимите фильтры.'); return; }
+    if(!rows.length){ catEmpty('На это время ничего не нашлось', 'Попробуйте другое время, бронь подлиннее или снимите фильтры.'); return; }
     catalogList.innerHTML = '';
     rows.forEach(r=>{
       const props = [];
