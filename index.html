@@ -4168,7 +4168,19 @@ var PF = (function(){
   let _mapBtnsWired = false;
   const allHallsById = {};   // id -> пространство, для подписи прошлых броней
 
+  // «Только бронь» (listing = 'link'): клиент пришёл по ссылке выбрать время. Описания,
+  // назначения и удобств на странице нет — и у владельца, который смотрит её сам, тоже.
+  let LINK_ONLY = false;
+  function linkOnlyConfig(cfg){
+    return Object.assign({}, cfg, { amenities:{}, visitRules:null,
+      subtitle:[cfg.city, cfg.address].filter(Boolean).join(', '),
+      halls:(cfg.halls || []).map(h => Object.assign({}, h, { purposes:Array.isArray(h.purposes)
+        ? h.purposes.map(p => Object.assign({}, p, { equipment:[], equipmentQty:{}, extras:[], includes:null })) : h.purposes })) });
+  }
+
   function applyTenantConfig(cfg){
+    LINK_ONLY = cfg.listing === 'link';
+    if(LINK_ONLY) cfg = linkOnlyConfig(cfg);
     HALLS = (cfg.halls || []).slice();
     STUDIO_STEP = [15, 30, 60].indexOf(cfg.slotStep) >= 0 ? cfg.slotStep : 60;
     STUDIO_DSTEP = [15, 30, 60].indexOf(cfg.durationStepMin) >= 0 ? cfg.durationStepMin : null;
@@ -5465,7 +5477,7 @@ var PF = (function(){
     // между целями аренды, а справочные детали зала; простая строка без
     // иконок, отдельно от карточек фактов выше.
     const extra = [];
-    if(cur && cur.active !== false && HALL_PURPOSE_RU[cur.code]) extra.push(HALL_PURPOSE_RU[cur.code]);
+    if(!LINK_ONLY && cur && cur.active !== false && HALL_PURPOSE_RU[cur.code]) extra.push(HALL_PURPOSE_RU[cur.code]);
     if(HALL_PROPS.hallType && hall.hallType && hallTypeLabel(hall.hallType)) extra.push(hallTypeLabel(hall.hallType));
     if(HALL_PROPS.ceilingCm && hall.ceilingCm) extra.push('потолок '+(hall.ceilingCm/100).toFixed(1).replace('.0','')+' м');
     if(HALL_PROPS.floor && Number.isInteger(hall.floor)) extra.push(hall.floor<=0 ? 'цокольный этаж' : hall.floor+'-й этаж');
@@ -5923,9 +5935,9 @@ var PF = (function(){
   // секции над сеткой; саму сетку переиспользуем.
   function applyHallMode(){
     const on = !!openHallId;
-    document.getElementById('hallCardsSection').style.display = on ? 'none' : '';
+    document.getElementById('hallCardsSection').style.display = on || (LINK_ONLY && hourlyHalls().length === HALLS.length) ? 'none' : '';   // «Только бронь»: карточки без фото ничего не добавляют к сетке; посуточные открываются только с них
     document.getElementById('hallInfoSection').style.display = on ? '' : 'none';
-    document.getElementById('hallMoreSection').style.display = on ? '' : 'none';
+    document.getElementById('hallMoreSection').style.display = on && !LINK_ONLY ? '' : 'none';
     syncStudioBack();
     document.getElementById('mainView').dataset.hall = on ? 'true' : 'false';
     document.getElementById('barCap').textContent = on ? (STUDIO_NAME || 'Площадка') : 'Площадка';
