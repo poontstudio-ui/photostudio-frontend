@@ -2726,7 +2726,8 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .acc-body-inner{overflow:hidden;min-height:0;}
 .acc-body-content{padding:0 0 var(--gap) 40px;}
 .acc-text,.acc-fact{font-size:16px;line-height:1.5;color:var(--text-2);}
-.acc-text{white-space:pre-line;}
+.acc-text,.acc-fact{white-space:pre-line;}
+.acc-fact + .acc-fact{margin-top:6px;}
 .acc-text + .feat-grid,.acc-fact + .acc-text,.acc-fact + .feat-grid{margin-top:12px;}
 .acc-body-content .feat-grid{grid-template-columns:minmax(0,1fr);}
 .acc-body-content .feat{min-height:0;padding:6px 0;border:0;font-size:16px;}
@@ -4018,10 +4019,6 @@ var PF = (function(){
     {f:'loungeArea',label:'Зона отдыха'},{f:'separateEntrance',label:'Отдельный вход'},
     {f:'elevator',label:'Лифт'},{f:'heating',label:'Отопление'},
     {f:'onSiteManager',label:'Администратор'} ];
-  var POLICY_LIST = [
-    {f:'allowPets',label:'Можно с животными'},{f:'allowKids',label:'Можно с детьми'},
-    {f:'allowNsfw',label:'Можно ню / 18+'},{f:'allowVideo',label:'Можно видеосъёмку'},
-    {f:'allowSmokeMachine',label:'Можно дым-машину'},{f:'allowCatering',label:'Можно кейтеринг'} ];
   // Варианты парковки (0041) — их может быть несколько сразу, поэтому список,
   // а не словарь одного значения. «Парковки нет» — это parkingAvailable:false.
   var PARKING_LIST = [
@@ -4090,13 +4087,21 @@ var PF = (function(){
         return ['Этаж: ' + (hall.floor <= 0 ? 'цокольный' : hall.floor)];
       } },
     { key:'aboutElectrical', title:'Электрика', icon:'plug' },
-    { key:'aboutRules', title:'Правила', icon:'rules', studio:POLICY_LIST },
+    // Правила площадки (0093): сервер присылает только пункты, на которые владелец
+    // ответил. Ниже — его текст для всей площадки и текст этого пространства.
+    { key:'aboutRules', title:'Правила', icon:'rules',
+      facts:function(){
+        var a = STUDIO_AMENITIES || {}, vr = (STUDIO_CFG && STUDIO_CFG.visitRules) || {};
+        return (vr.items || []).map(function(r){ return r.label + ': ' + r.value; })
+          .concat(vr.other || [])
+          .concat(a.hasVideoSurveillance ? 'Ведётся видеонаблюдение' + (a.aboutVideoSurveillance ? '. ' + a.aboutVideoSurveillance : '') : []);
+      } },
   ];
   // Строчка-блёрб в карточке быстрого просмотра студии (карта каталога) —
-  // первые 2 выставленных удобства/политики из уже знакомых списков, больше
+  // первые 2 выставленных удобства из уже знакомого списка, больше
   // не нужно: карточка короткая, полный список — на странице самой студии.
   function catalogAmenityBlurb(s){
-    var on = STUDIO_AMENITY_LIST.concat(POLICY_LIST)
+    var on = STUDIO_AMENITY_LIST
       .filter(function(x){ return s[x.f]; })
       .slice(0, 2)
       .map(function(x){ return x.label; });
