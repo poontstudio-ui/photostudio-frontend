@@ -2542,6 +2542,7 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .ts-chip[data-on="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);}
 .yn{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;}
 .yn .ts-chip{justify-content:center;font-family:inherit;}
+.ask-num{display:flex;margin-top:6px;}
 .purpose-filter{display:flex;gap:8px;margin:16px -20px 0;padding:0 20px;overflow-x:auto;scrollbar-width:none;}
 .purpose-filter::-webkit-scrollbar{display:none;}
 .purpose-filter[hidden]{display:none;}
@@ -2955,6 +2956,7 @@ input[type="checkbox"]{accent-color:var(--accent);}
 .success-rows{margin-top:32px;border-top:1px solid var(--line);}
 .sx-row{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--line);font-size:14px;}
 .sx-row span{color:var(--text-2);flex:none;}
+.sx-row.ask span{flex:0 1 auto;}
 .sx-row b{font-weight:400;text-align:right;overflow-wrap:anywhere;}
 .sx-row b.num{font-family:var(--f-mono);font-weight:500;}
 .success-note{max-width:none;margin:24px 0 0;padding:18px 20px;border:1px solid var(--line-strong);border-radius:var(--r-md);font-size:14px;}
@@ -3324,13 +3326,8 @@ a.btn-primary.call-go{gap:10px;}
     <label for="phoneInput">Телефон</label>
     <input id="phoneInput" type="tel" autocomplete="tel">
   </div>
-  <div class="field" id="makeupField" role="group" aria-labelledby="makeupLabel" hidden>
-    <label id="makeupLabel">Нужна ли гримёрка?</label>
-    <div class="yn">
-      <button class="ts-chip" type="button" data-makeup="yes" data-on="false" aria-pressed="false">Да</button>
-      <button class="ts-chip" type="button" data-makeup="no" data-on="false" aria-pressed="false">Нет</button>
-    </div>
-  </div>
+  <!-- Вопросы площадки (настройка пространства): собирает askQuestions(). -->
+  <div id="askFields"></div>
   <div class="field">
     <label for="noteInput">Комментарий (необязательно)</label>
     <textarea id="noteInput" maxlength="300" placeholder="Например: своя аппаратура, состав 4 человека"></textarea>
@@ -6307,7 +6304,7 @@ var PF = (function(){
     document.getElementById('psPeople').textContent = state.people;
     document.getElementById('psPrice').textContent = ntMoney(q.total);
     document.getElementById('psDiscRow').hidden = true;   // скидка — строкой в раскладке ниже
-    askMakeup(hall);
+    askQuestions(hall);
     renderPanelExtras();   // у посуточной допы выбраны на странице — здесь блок пуст
     const br = document.getElementById('psBreak');
     br.hidden = false; br.textContent = q.rows.map(r => r[0] + ' — ' + ntMoney(r[1])).join('\n'); br.style.whiteSpace = 'pre-line';
@@ -6334,28 +6331,68 @@ var PF = (function(){
   const phoneInput=document.getElementById('phoneInput');
   const noteInput=document.getElementById('noteInput');
   const confirmBtn=document.getElementById('confirmBtn');
-  // «Нужна ли гримёрка?» — только у пространства с гримёрной, там ответ обязателен.
-  // «Назад» ответ не стирает; другое пространство или новая бронь — спрашиваем заново.
-  const makeupField=document.getElementById('makeupField');
-  let makeupNeed=null, makeupHallId=null;
-  function paintMakeup(){
-    makeupField.querySelectorAll('[data-makeup]').forEach(b => {
-      const on = makeupNeed !== null && (b.dataset.makeup === 'yes') === makeupNeed;
-      b.dataset.on = on ? 'true' : 'false';
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
+  // Вопросы площадки перед бронью: список приходит готовым в конфиге (hall.questions).
+  // «Назад» ответы не стирает; другое пространство или новая бронь — спрашиваем заново.
+  const askFields=document.getElementById('askFields');
+  const ASK_NUM_MAX = 1000;
+  let askList=[], askVals={}, askHallId=null;
+  function hallQuestions(hall){
+    // Пока сервер не обновился, список ещё не приходит — работает прежний вопрос о гримёрке.
+    return hall.questions || (hall.makeupRoom ? [{ id:'makeup', text:'Нужна ли гримёрка?', type:'yn', required:true }] : []);
   }
-  function askMakeup(hall){
-    if(makeupHallId !== hall.id){ makeupHallId = hall.id; makeupNeed = null; }
-    makeupField.hidden = !hall.makeupRoom;
-    paintMakeup();
+  function askOptions(q){ return q.type === 'yn' ? [['Да', true], ['Нет', false]] : q.options.map(o => [o, o]); }
+  function askQuestions(hall){
+    if(askHallId !== hall.id){ askHallId = hall.id; askVals = {}; }
+    askList = hallQuestions(hall);
+    askFields.innerHTML = askList.map((q, i) => {
+      const label = esc(q.text) + (q.required ? '' : ' (необязательно)'), id = 'ask' + i;
+      if(q.type === 'text') return `<div class="field"><label for="${id}">${label}</label><input id="${id}" data-ask="${i}" type="text" maxlength="300" autocomplete="off" value="${esc(askVals[q.id] || '')}"></div>`;
+      const ctl = q.type === 'num'
+        ? '<div class="ask-num"><div class="sb-guests"><button type="button" data-d="-1" aria-label="Меньше">−</button><span class="sb-guests-n" aria-live="polite"><b></b></span><button type="button" data-d="1" aria-label="Больше">+</button></div></div>'
+        : '<div class="yn">' + askOptions(q).map(([t], n) => `<button class="ts-chip" type="button" data-n="${n}">${esc(t)}</button>`).join('') + '</div>';
+      return `<div class="field" role="group" aria-labelledby="${id}" data-ask="${i}"><label id="${id}">${label}</label>${ctl}</div>`;
+    }).join('');
+    paintAsk();
     validateForm();
   }
-  makeupField.addEventListener('click', e => {
-    const b = e.target.closest('[data-makeup]'); if(!b) return;
-    makeupNeed = b.dataset.makeup === 'yes';
+  function paintAsk(){
+    askFields.querySelectorAll('[data-ask]').forEach(box => {
+      const q = askList[box.dataset.ask], v = askVals[q.id];
+      if(q.type === 'num'){
+        box.querySelector('b').textContent = v == null ? '—' : v;
+        box.querySelector('[data-d="-1"]').disabled = v === 0;
+      } else if(q.type !== 'text') box.querySelectorAll('[data-n]').forEach(b => {
+        const on = v != null && askOptions(q)[b.dataset.n][1] === v;
+        b.dataset.on = on ? 'true' : 'false';
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    });
+  }
+  function askDone(){ return askList.every(q => !q.required || (askVals[q.id] != null && askVals[q.id] !== '')); }
+  // Гримёрка у сервера — отдельное поле брони, остальные ответы — общим списком.
+  function askBody(){
+    const out = { makeupRoomNeeded: undefined, answers: undefined };
+    askList.forEach(q => {
+      const v = askVals[q.id];
+      if(v == null || v === '') return;
+      if(q.id === 'makeup') out.makeupRoomNeeded = v; else (out.answers = out.answers || {})[q.id] = v;
+    });
+    return out;
+  }
+  askFields.addEventListener('click', e => {
+    const b = e.target.closest('button'), box = b && b.closest('[data-ask]'); if(!box) return;
+    const q = askList[box.dataset.ask], v = askVals[q.id];
+    if(q.type === 'num') askVals[q.id] = v == null ? (b.dataset.d === '1' ? 1 : 0) : Math.min(ASK_NUM_MAX, Math.max(0, v + Number(b.dataset.d)));
+    else {
+      const next = askOptions(q)[b.dataset.n][1];
+      askVals[q.id] = !q.required && v === next ? null : next;   // необязательный ответ можно снять
+    }
     haptic('light');
-    paintMakeup();
+    paintAsk();
+    validateForm();
+  });
+  askFields.addEventListener('input', e => {
+    askVals[askList[e.target.dataset.ask].id] = e.target.value.trim();
     validateForm();
   });
   const verifyPanel=document.getElementById('verifyPanel');
@@ -6421,7 +6458,7 @@ var PF = (function(){
     const pack = timingFor(currentHall(), state.purpose).pack, psPack = document.getElementById('psPack');
     psPack.hidden = !(pack > 0);
     psPack.textContent = pack > 0 ? `Освободите пространство до ${minutesToLabel(endMinutes - pack)}: последние ${pack} мин брони — на сборы.` : '';
-    askMakeup(currentHall());
+    askQuestions(currentHall());
     renderPeople();   // вместимость зависит от пространства — обновляем при открытии
     document.getElementById('psBreak').style.whiteSpace = '';
     document.getElementById('confirmError').textContent = '';
@@ -6609,7 +6646,7 @@ var PF = (function(){
   });
 
   function validateForm(){
-    confirmBtn.disabled = !(nameInput.value.trim().length>1 && PF.isValid(phoneInput) && (makeupField.hidden || makeupNeed !== null));
+    confirmBtn.disabled = !(nameInput.value.trim().length>1 && PF.isValid(phoneInput) && askDone());
   }
   nameInput.addEventListener('input', ()=>{
     validateForm();
@@ -6687,7 +6724,7 @@ var PF = (function(){
         name: nameInput.value.trim(),
         phone: PF.e164(phoneInput),
         comment: noteInput.value.trim() || undefined,
-        makeupRoomNeeded: makeupField.hidden ? undefined : makeupNeed,
+        ...askBody(),
         source: cameFromCatalog ? 'catalog' : 'direct',
       } : {
         hallId: state.hallId,
@@ -6698,7 +6735,7 @@ var PF = (function(){
         name: nameInput.value.trim(),
         phone: PF.e164(phoneInput),
         comment: noteInput.value.trim() || undefined,
-        makeupRoomNeeded: makeupField.hidden ? undefined : makeupNeed,
+        ...askBody(),
         packageHours: state.packageHours != null ? state.packageHours : undefined,
         // Цель аренды: от неё зависят цена и лимиты, сервер пересчитывает по ней же.
         purpose: state.purpose || undefined,
@@ -6728,7 +6765,8 @@ var PF = (function(){
           : row('Когда', `${esc(currentDate().toLocaleDateString('ru-RU',{day:'numeric',month:'long'}))}, ${minutesToLabel(start)}–${minutesToLabel(end)}`)) +
         row('Гостей', esc(state.people), true) +
         row('Дополнительно', esc(equipLine)) +
-        row('Гримёрка', makeupField.hidden ? '' : makeupNeed ? 'нужна' : 'не нужна') +
+        row('Гримёрка', booking.makeupRoomNeeded == null ? '' : booking.makeupRoomNeeded ? 'нужна' : 'не нужна') +
+        (booking.answers || []).map(x => '<div class="sx-row ask"><span>' + esc(x.q) + '</span><b>' + esc(x.a) + '</b></div>').join('') +
         row('Контакт', `${esc(nameInput.value.trim())}<br>${esc(phoneInput.value.trim())}`) +
         row('Ваша скидка', booking.clientDiscountPct && booking.discountPct == null ? '−' + esc(booking.clientDiscountPct) + '%' : '', true) +
         row('Итого', `${esc(booking.price)} ${CUR}`, true);
@@ -6736,7 +6774,7 @@ var PF = (function(){
       successNote = noTg ? { isPending } : null;
       renderSuccessNote();
       state.extras = {};
-      makeupNeed = null;
+      askVals = {};
       closePanel();
       document.getElementById('mainView').dataset.hidden='true';
       document.getElementById('summaryBar').style.display='none';
