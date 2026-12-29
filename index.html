@@ -3434,12 +3434,18 @@ a.btn-primary.call-go{gap:10px;}
        success-паттерн. Показывается вместо всего обычного boot() целиком —
        для привязки площадка/каталог не нужны вообще. -->
   <div class="success-view" id="linkTelegramView">
-    <div class="success-ring" id="linkTelegramRing">
-      <svg viewBox="0 0 24 24" fill="none"><path d="M4 12.5L9.5 18L20 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div class="success-ring" id="linkTelegramRing" data-wait="true" aria-hidden="true">
+      <svg class="sr-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5L9.5 18L20 6"/></svg>
+      <svg class="sr-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      <svg class="sr-wait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
     </div>
-    <div class="success-title" id="linkTelegramTitle">Привязываем…</div>
+    <div class="success-title" id="linkTelegramTitle" role="status">Открываем ссылку…</div>
     <div class="success-detail" id="linkTelegramDetail"></div>
-    <button class="btn-primary" id="linkTelegramCloseBtn" hidden>Готово</button>
+    <div class="success-actions">
+      <button class="btn-primary" id="linkTelegramOkBtn" type="button" hidden>Привязать</button>
+      <button class="btn-ghost" id="linkTelegramCancelBtn" type="button" hidden>Отмена</button>
+      <button class="btn-primary" id="linkTelegramCloseBtn" type="button" hidden>Готово</button>
+    </div>
   </div>
 
   <div class="bookings-view" id="bookingsView">
@@ -9676,33 +9682,54 @@ var PF = (function(){
   // Срабатывает, только когда реально открыты В Telegram (иначе initData
   // нет и подтвердить личность нечем — тогда просто тихо уходим в обычный
   // boot(), ссылка была открыта по ошибке не в том месте).
-  async function completeTelegramLink(){
+  // Сначала спрашиваем, чей это аккаунт: ссылку мог прислать посторонний, и без
+  // вопроса Telegram открывшего молча привязался бы к чужому номеру.
+  function completeTelegramLink(){
     document.getElementById('loadingScreen').style.display='none';
+    document.getElementById('mainView').dataset.hidden='true';
+    document.getElementById('summaryBar').style.display='none';
     document.getElementById('linkTelegramView').dataset.visible='true';
-    const ring = document.getElementById('linkTelegramRing');
-    const title = document.getElementById('linkTelegramTitle');
-    const detail = document.getElementById('linkTelegramDetail');
-    const closeBtn = document.getElementById('linkTelegramCloseBtn');
-    try{
-      const res = await fetch(API_BASE + '/api/link-telegram', {
+    const el = id => document.getElementById('linkTelegram' + id);
+    const ring = el('Ring'), okBtn = el('OkBtn'), cancelBtn = el('CancelBtn');
+    // state: 'ok' | 'wait' | 'off' — значок в круге
+    function show(state, title, detail, ask){
+      ring.dataset.wait = state === 'wait';
+      ring.dataset.off = state === 'off';
+      el('Title').textContent = title;
+      el('Detail').textContent = detail || '';
+      okBtn.hidden = cancelBtn.hidden = !ask;
+      el('CloseBtn').hidden = !!ask || state === 'wait';
+    }
+    async function call(path){
+      const res = await fetch(API_BASE + path, {
         method:'POST',
         headers:{'Content-Type':'application/json', 'X-Telegram-Init-Data': tg.initData},
         body: JSON.stringify({ token: LINK_TOKEN }),
       });
       const data = await res.json().catch(()=>null);
       if(!res.ok) throw new Error((data && data.error) || 'Не удалось привязать Telegram');
-      haptic('medium');
-      title.textContent = 'Telegram привязан';
-      detail.textContent = data.alreadyLinked
-        ? 'Этот Telegram уже был привязан к вашему аккаунту.'
-        : 'Теперь уведомления о бронях приходят сюда — бесплатно и мгновенно.';
-    } catch(e){
-      ring.style.borderColor = 'var(--red)';
-      title.textContent = 'Не получилось привязать';
-      detail.textContent = e.message;
-    } finally{
-      closeBtn.hidden = false;
+      return data || {};
     }
+    const failed = e => show('off', 'Не получилось привязать', e.message);
+    const already = () => show('ok', 'Telegram привязан', 'Этот Telegram уже был привязан к вашему аккаунту.');
+    okBtn.addEventListener('click', ()=>{
+      show('wait', 'Привязываем…');
+      call('/api/link-telegram').then(data=>{
+        haptic('medium');
+        if(data.alreadyLinked) already();
+        else show('ok', 'Telegram привязан', 'Теперь уведомления о бронях приходят сюда — бесплатно и мгновенно.');
+      }).catch(failed);
+    });
+    cancelBtn.addEventListener('click', ()=>{
+      show('off', 'Telegram не привязан', 'Ничего не изменилось. Это окно можно закрыть.');
+      if(tg && tg.close) tg.close();
+    });
+    call('/api/link-telegram/preview').then(data=>{
+      if(data.alreadyLinked) return already();
+      show('wait', 'Привязать этот Telegram?', data.phone
+        ? 'К аккаунту с номером ' + data.phone + '. Если это не ваш номер, не продолжайте.'
+        : 'Если вы не открывали эту ссылку со своего аккаунта, не продолжайте.', true);
+    }).catch(failed);
   }
   document.getElementById('linkTelegramCloseBtn').addEventListener('click', ()=>{
     if(tg && tg.close) tg.close();
