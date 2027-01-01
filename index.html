@@ -9133,11 +9133,13 @@ var PF = (function(){
     updateMapBtn();
   }
 
+  let _citiesFailed = false;
   async function loadCities(){
     catalogList.innerHTML = '<div class="catalog-empty">Загрузка…</div>';
-    try{ ALL_CITIES = await fetch(API_BASE + '/api/cities').then(r=>r.json()); }
-    catch(e){ ALL_CITIES = []; }
-    if(!Array.isArray(ALL_CITIES)) ALL_CITIES = [];
+    let rows = null;
+    try{ rows = await fetch(API_BASE + '/api/cities').then(r=>r.json()); }catch(e){}
+    _citiesFailed = !Array.isArray(rows);   // сбой связи — не то же самое, что «площадок нет»
+    ALL_CITIES = _citiesFailed ? [] : rows;
   }
 
   // Фильтр «для чего» (съёмка, праздник, отдых, встреча) — общий для каталога и поиска по
@@ -9428,7 +9430,8 @@ var PF = (function(){
     if(!city){
       citySelectValue.textContent = 'Выберите город';
       catalogStudios = []; updateMapBtn();
-      if(ALL_CITIES.length) catEmpty('Выберите город', 'Покажем площадки, которые в нём работают.');
+      if(_citiesFailed) catEmpty('Не удалось загрузить площадки', NET_TEXT, ()=>{ _catalogBooted = false; bootCatalog(); });
+      else if(ALL_CITIES.length) catEmpty('Выберите город', 'Покажем площадки, которые в нём работают.');
       else catEmpty('Пока нет доступных площадок', '');
       return;
     }
